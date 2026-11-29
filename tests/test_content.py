@@ -149,10 +149,10 @@ def test_skill_main_size_within_limit():
 
 
 def test_idea_eval_main_size():
-    """idea-evaluation 主文件只留决策骨架与红线（目标 5KB，验收线 5.5KB）。"""
+    """zhuoh-idea-evaluation 主文件只留决策骨架与红线（目标 5KB，验收线 5.5KB）。"""
     skill = REPO / "skills" / "zhuoh-idea-evaluation" / "SKILL.md"
     size = skill.stat().st_size
-    assert size <= 5632, f"idea-evaluation SKILL.md {size}B 超 5.5KB，继续拆层到 references/"
+    assert size <= 5632, f"zhuoh-idea-evaluation SKILL.md {size}B 超 5.5KB，继续拆层到 references/"
 
 
 def test_paper_writing_main_size():
@@ -203,7 +203,7 @@ def test_reference_files_exist_and_linked():
     pw = REPO / "skills" / "zhuoh-paper-writing"
     ie_body = (ie / "SKILL.md").read_text(encoding="utf-8")
     pw_body = (pw / "SKILL.md").read_text(encoding="utf-8")
-    assert "references/rubric.md" in ie_body, "idea-eval body 应指向 references/rubric.md"
+    assert "references/rubric.md" in ie_body, "zhuoh-idea-evaluation body 应指向 references/rubric.md"
     assert "references/templates.md" in pw_body, "paper-writing body 应指向 references/templates.md"
     assert "references/review-guide.md" in pw_body, "paper-writing body 应指向 references/review-guide.md"
     rubric = (ie / "references" / "rubric.md").read_text(encoding="utf-8")
