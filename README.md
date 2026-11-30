@@ -1,5 +1,5 @@
 # zhuoh-agent-config
-把一套全局规则和 4 个纯文档 Skill 变成可维护、可一键安装的配置仓库。
+把 1 套全局规则和 4 个纯文档 Skill 变成可维护、可一键安装的配置仓库。
 
 - 适用宿主：Claude Code（`~/.claude`）、Codex CLI（`~/.codex`）、`~/.agents` 约定、ZCode CLI（`~/.zcode`）。
 - **平台：仅 Windows**（PowerShell 5.1+ / pwsh 7 + Python 3.10+）；macOS/Linux 的 sh 入口与对应 CI 已移除，不再维护。
