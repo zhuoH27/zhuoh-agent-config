@@ -76,7 +76,7 @@ def test_fallback_agents_auto_success(tmp_path):
     assert "完成（兜底模式）" in out
     rules = home / ".agents" / "AGENTS.md"
     assert "全局核心铁律" in rules.read_text(encoding="utf-8")
-    assert (home / ".agents" / "skills" / "zhuoh-code-standards" / "SKILL.md").exists()
+    assert (home / ".agents" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").exists()
 
 
 def test_fallback_auto_conflict_two_hosts(tmp_path):
@@ -210,7 +210,7 @@ def test_fallback_skill_file_link_skipped(tmp_path):
     assert rc == 0
     outside = tmp_path / "outside.md"
     outside.write_text("OUTSIDE-SENTINEL", encoding="utf-8")
-    tgt = home / ".agents" / "skills" / "zhuoh-code-standards" / "SKILL.md"
+    tgt = home / ".agents" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md"
     tgt.unlink()
     try:
         os.symlink(outside, tgt)
@@ -293,7 +293,7 @@ def test_fallback_auto_zcode_host(tmp_path):
     assert rc == 0
     rules = home / ".zcode" / "AGENTS.md"
     assert "全局核心铁律" in rules.read_text(encoding="utf-8")
-    assert (home / ".zcode" / "skills" / "zhuoh-code-standards" / "SKILL.md").exists()
+    assert (home / ".zcode" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").exists()
 
 
 def test_fallback_explicit_zcode_target(tmp_path):
@@ -314,7 +314,7 @@ def test_fallback_explicit_kimi_code_target(tmp_path):
     assert BANNER in out
     assert rc == 0
     assert "全局核心铁律" in (home / ".kimi-code" / "AGENTS.md").read_text(encoding="utf-8")
-    assert (home / ".kimi-code" / "skills" / "zhuoh-code-standards" / "SKILL.md").exists()
+    assert (home / ".kimi-code" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").exists()
 
 
 def test_fallback_auto_kimi_code_host(tmp_path):
@@ -326,7 +326,7 @@ def test_fallback_auto_kimi_code_host(tmp_path):
     assert rc == 0
     rules = home / ".kimi-code" / "AGENTS.md"
     assert "全局核心铁律" in rules.read_text(encoding="utf-8")
-    assert (home / ".kimi-code" / "skills" / "zhuoh-code-standards" / "SKILL.md").exists()
+    assert (home / ".kimi-code" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").exists()
 
 
 def test_fallback_zcode_claude_conflict(tmp_path):

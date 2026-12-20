@@ -208,7 +208,9 @@ function Copy-Host([string]$key) {
             $dst = Join-Path $skillsDst $d.Name
             if (Test-Link $dst) { Write-Output "跳过 Skill $($d.Name)（$dst 是链接，人工处理）"; continue }
             New-Item -ItemType Directory -Path $dst -Force | Out-Null
-            foreach ($f in Get-ChildItem $d.FullName -File -Recurse) {
+            foreach ($f in Get-ChildItem $d.FullName -File -Recurse | Where-Object {
+                $_.FullName -notmatch '[\\/]__pycache__[\\/]' -and $_.Extension -notin @('.pyc', '.pyo')
+            }) {
                 $rel = $f.FullName.Substring($d.FullName.Length).TrimStart('\', '/')
                 $tgtFile = Join-Path $dst $rel
                 $relParts = $rel -split '[\\/]'

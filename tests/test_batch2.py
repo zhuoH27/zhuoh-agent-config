@@ -56,18 +56,18 @@ def test_prompt_file_symlink_preserved(tmp_path):
 def test_doctor_notes_foreign_tool_link(tmp_path):
     """⑥ 技能目录链接指向仓库外：doctor 提示可能由其它工具管理，且不再报不一致。"""
     home = make_home(tmp_path, ".claude")
-    foreign = tmp_path / "magpie-lib" / "zhuoh-code-standards"
-    shutil.copytree(REPO / "skills" / "zhuoh-code-standards", foreign)
+    foreign = tmp_path / "magpie-lib" / "zhuoh-idea-evaluation"
+    shutil.copytree(REPO / "skills" / "zhuoh-idea-evaluation", foreign)
     hs = home / ".claude" / "skills"
     hs.mkdir(parents=True)
     try:
-        os.symlink(foreign, hs / "zhuoh-code-standards", target_is_directory=True)
+        os.symlink(foreign, hs / "zhuoh-idea-evaluation", target_is_directory=True)
     except (OSError, NotImplementedError) as e:
         pytest.skip(f"无法创建符号链接: {e}")
     rc, out = run_engine("doctor", "--target", "claude", home=home)
     assert "其它工具管理" in out, out
     assert "请人工确认归属" in out
-    assert "与仓库不一致: zhuoh-code-standards" not in out, "不应再报内容不一致"
+    assert "与仓库不一致: zhuoh-idea-evaluation" not in out, "不应再报内容不一致"
 
 
 def test_deprecated_skill_flagged(tmp_path):

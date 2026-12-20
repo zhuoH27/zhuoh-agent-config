@@ -1,10 +1,10 @@
 # zhuoh-agent-config
-把 1 套全局规则和 4 个纯文档 Skill 变成可维护、可一键安装的配置仓库。
+把 1 套全局规则（含代码与前端工程规范）和 3 个 Skill（文档 + 少量配套脚本）变成可维护、可一键安装的配置仓库。
 
 - 适用宿主：Claude Code（`~/.claude`）、Codex CLI（`~/.codex`）、`~/.agents` 约定、ZCode CLI（`~/.zcode`）、Kimi Code（`~/.kimi-code`）。
 - **平台：仅 Windows**（PowerShell 5.1+ / pwsh 7 + Python 3.10+）；macOS/Linux 的 sh 入口与对应 CI 已移除，不再维护。
 - **核心是 Python 引擎**：`scripts/agent_sync.py` + `scripts/sync_lib/`（仅 Python 标准库）提供 setup / doctor / audit / status 四个子命令；`install.ps1` 是唯一薄入口（无 Python 时退化为纯拷贝兜底）。
-- 安装产物只有 Markdown：规则文件 + 4 个 `SKILL.md`（含 `references/`）。
+- 安装产物以 Markdown 为主：规则文件 + 3 个 Skill 目录（`SKILL.md` + `references/` + `scripts/` 配套脚本；缓存文件不随装）。
 - 自带分层备份、受管区块、dry-run 与校验；setup 前先做 preflight 预检（有任何阻塞项时零写入退出）；不删除旧 Skill 与用户额外文件，不自动改 `.gitignore`。
 
 ## 给 AI 的一键指令
@@ -54,8 +54,7 @@ zhuoh-agent-config/
 │   ├── test_content.py           # 内容一致性校验（动态遍历 skills/* 与 scripts/**）
 │   ├── test_skill_scripts.py     # skill 随附脚本契约（page_plan / polish_lint）
 │   └── test_pptx_font.py         # zhuoh-ppt-maker 字体片段实测（缺 python-pptx 则跳过）
-├── skills/                       # 4 个技能
-│   ├── zhuoh-code-standards/
+├── skills/                       # 3 个技能（代码规范已并入 AGENTS.md）
 │   ├── zhuoh-idea-evaluation/
 │   ├── zhuoh-paper-writing/      # 论文写作、GB/T 7714 引用与审稿评审
 │   └── zhuoh-ppt-maker/

@@ -29,6 +29,30 @@ from sync_lib.core import (
 )
 from sync_lib.preflight import check_or_die
 
+# 技能目录内可再生缓存：不同步、不比对、不随 copytree 安装
+SKILL_CACHE_DIRS = {"__pycache__"}
+SKILL_CACHE_SUFFIXES = {".pyc", ".pyo"}
+SKILL_COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo")
+
+
+def _is_skill_cache(rel_parts) -> bool:
+    if any(part in SKILL_CACHE_DIRS for part in rel_parts):
+        return True
+    name = rel_parts[-1].lower() if rel_parts else ""
+    return name.endswith(tuple(SKILL_CACHE_SUFFIXES))
+
+
+def skill_files(skill_dir):
+    """技能目录下应同步的文件（过滤 __pycache__ / *.pyc 等可再生缓存）。"""
+    out = []
+    for p in skill_dir.rglob("*"):
+        if not p.is_file():
+            continue
+        if _is_skill_cache(p.relative_to(skill_dir).parts):
+            continue
+        out.append(p)
+    return sorted(out)
+
 
 def marker_stats(text):
     tb, te = text.count(BEGIN_MARK), text.count(END_MARK)
@@ -210,8 +234,8 @@ def _sync_skill_file(src_file, tgt_file, bak_root, host_key, host_root, ts,
 def _skill_link_target_matches(src_dir, tgt_dir):
     """链接目标内容与当前源一致（按文件集与字节比较，不比较路径）。"""
     try:
-        src_files = sorted(p.relative_to(src_dir).as_posix() for p in src_dir.rglob("*") if p.is_file())
-        tgt_files = sorted(p.relative_to(tgt_dir).as_posix() for p in tgt_dir.rglob("*") if p.is_file())
+        src_files = sorted(p.relative_to(src_dir).as_posix() for p in skill_files(src_dir))
+        tgt_files = sorted(p.relative_to(tgt_dir).as_posix() for p in skill_files(tgt_dir))
         if src_files != tgt_files:
             return False
         return all((src_dir / rel).read_bytes() == (tgt_dir / rel).read_bytes() for rel in src_files)
@@ -293,10 +317,10 @@ def apply_skills(mf, key, home, skill_mode, repo, ts, dry_run, planned=None):
             continue
         if not tgt_dir.exists():
             if not dry_run:
-                shutil.copytree(sd, tgt_dir)
+                shutil.copytree(sd, tgt_dir, ignore=SKILL_COPY_IGNORE)
             print(f"  Skill {sd.name}: {'将' if dry_run else ''}新建")
             continue
-        for src_file in sorted(p for p in sd.rglob("*") if p.is_file()):
+        for src_file in skill_files(sd):
             rel = src_file.relative_to(sd)
             walk = tgt_dir
             blocked = False
@@ -315,7 +339,9 @@ def apply_skills(mf, key, home, skill_mode, repo, ts, dry_run, planned=None):
         extras = sorted(
             p.relative_to(tgt_dir).as_posix()
             for p in tgt_dir.rglob("*")
-            if p.is_file() and not (sd / p.relative_to(tgt_dir)).exists()
+            if p.is_file()
+            and not _is_skill_cache(p.relative_to(tgt_dir).parts)
+            and not (sd / p.relative_to(tgt_dir)).exists()
         )
         if extras:
             print(f"  Skill {sd.name}: 目录内其他文件不动（{', '.join(extras[:3])}…）")
@@ -448,7 +474,7 @@ def cmd_doctor(args, repo):
                 print(f"[{key}] Skill {sd.name}: 目标是链接（指向仓库外，可能由其它工具管理）——"
                       f"请人工确认归属，勿直接删除")
                 continue
-            for sf in sorted(p for p in sd.rglob("*") if p.is_file()):
+            for sf in skill_files(sd):
                 rel = sf.relative_to(sd)
                 tp = hs / sd.name / rel
                 if not tp.exists():

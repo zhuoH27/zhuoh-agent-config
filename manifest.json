@@ -36,18 +36,15 @@
     "prompts": "prompts"
   },
   "skill_versions": {
-    "zhuoh-code-standards": "1.1.0",
     "zhuoh-idea-evaluation": "1.0.0",
     "zhuoh-paper-writing": "1.1.0",
     "zhuoh-ppt-maker": "1.1.0"
   },
   "known_overlaps": {
-    "coding-standards": "zhuoh-code-standards",
     "academic-pptx": "zhuoh-ppt-maker",
     "nature-paper2ppt": "zhuoh-ppt-maker",
     "scientific-figure-making": "zhuoh-ppt-maker",
     "anti-defensive-writing": "zhuoh-paper-writing",
-    "code-standards": "zhuoh-code-standards",
     "ppt-maker": "zhuoh-ppt-maker",
     "paper-writing": "zhuoh-paper-writing",
     "idea-evaluation": "zhuoh-idea-evaluation",
@@ -56,6 +53,9 @@
   },
   "deprecated_skills": {
     "zhuoh-config-sync": "3.0 起移除；sync-back 子命令已不存在，建议手动删除",
-    "zhuoh-paper-review": "已并入 zhuoh-paper-writing（references/review-guide.md）"
+    "zhuoh-paper-review": "已并入 zhuoh-paper-writing（references/review-guide.md）",
+    "zhuoh-code-standards": "已并入 AGENTS.md「代码与前端工程规范」，建议手动删除",
+    "code-standards": "已并入 AGENTS.md「代码与前端工程规范」，建议手动删除",
+    "coding-standards": "已并入 AGENTS.md「代码与前端工程规范」，建议手动删除"
   }
 }

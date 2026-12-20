@@ -34,6 +34,12 @@ def test_page_plan_templates_and_check(tmp_path):
     rc, out = run(PAGE_PLAN, "check", str(brief))
     assert rc == 1  # 其它字段未填
 
+    # 文件名不含「任务单」时，靠必填字段识别 brief（勿误走 plan 校验）
+    named = tmp_path / "outline.md"
+    named.write_text("- 听完带走什么：复现结论\n", encoding="utf-8")
+    rc, out = run(PAGE_PLAN, "check", str(named))
+    assert rc == 1 and "缺少字段「讲给谁听」" in out
+
 
 def test_polish_lint_hits_and_clean(tmp_path):
     bad = tmp_path / "bad.md"
@@ -49,6 +55,23 @@ def test_polish_lint_hits_and_clean(tmp_path):
     good.write_text("该方法在长尾分布下降低误检率，较基线提升 95.2%。\n", encoding="utf-8")
     rc, out = run(POLISH, str(good))
     assert rc == 0, out
+
+
+def test_polish_lint_quote_rule_precision(tmp_path):
+    """规则 2 只报引号滥用：首现单对放行，同行 ≥2 对或「所谓××」才命中。"""
+    first_use = tmp_path / "first.md"
+    first_use.write_text('下文简称“注意力机制”。\n他说："hello"。\n「注意力」机制。\n',
+                         encoding="utf-8")
+    rc, out = run(POLISH, str(first_use))
+    assert rc == 0, out
+    assert "[2." not in out
+
+    abused = tmp_path / "abused.md"
+    abused.write_text('所谓“注意力机制”在此定义。\n我们提出“新方法”，验证“有效性”。\n',
+                      encoding="utf-8")
+    rc, out = run(POLISH, str(abused))
+    assert rc == 1
+    assert out.count("[2.") >= 2, out
 
 
 def test_paper_writing_points_to_polish_and_narrative():

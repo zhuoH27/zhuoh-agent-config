@@ -52,7 +52,7 @@ def test_preflight_skill_target_is_file(tmp_path):
     """技能目标被普通文件占用：apply 也应可读报错（不再裸 traceback）。"""
     home = make_home(tmp_path, ".claude")
     (home / ".claude" / "skills").mkdir()
-    (home / ".claude" / "skills" / "zhuoh-code-standards").write_text("i am a file", encoding="utf-8")
+    (home / ".claude" / "skills" / "zhuoh-idea-evaluation").write_text("i am a file", encoding="utf-8")
     rc, out = run_engine("setup", "--target", "claude", home=home)
     assert rc == 1, out
     assert "不是目录" in out
@@ -63,7 +63,7 @@ def test_preflight_dry_run_reports_same_blocks(tmp_path):
     """dry-run 与 apply 走同一 preflight：dry-run 也必须报出阻塞。"""
     home = make_home(tmp_path, ".claude")
     (home / ".claude" / "skills").mkdir()
-    (home / ".claude" / "skills" / "zhuoh-code-standards").write_text("x", encoding="utf-8")
+    (home / ".claude" / "skills" / "zhuoh-idea-evaluation").write_text("x", encoding="utf-8")
     rc, out = run_engine("setup", "--dry-run", "--target", "claude", home=home)
     assert rc == 1
     assert "不是目录" in out
@@ -108,11 +108,11 @@ def test_link_mode_redirects_stale_link(tmp_path):
     import subprocess as sp
     old = tmp_path / "oldclone"
     shutil.copytree(REPO, old, ignore=shutil.ignore_patterns(".git", "__pycache__"))
-    sk = old / "skills" / "zhuoh-code-standards" / "SKILL.md"
+    sk = old / "skills" / "zhuoh-idea-evaluation" / "SKILL.md"
     sk.write_text(sk.read_text(encoding="utf-8") + "\n<!-- OLD -->\n", encoding="utf-8")
     home = make_home(tmp_path, ".claude")
     run_engine("setup", "--target", "claude", "--skill-mode", "link", home=home, repo=old)
-    host = home / ".claude" / "skills" / "zhuoh-code-standards"
+    host = home / ".claude" / "skills" / "zhuoh-idea-evaluation"
     assert host.is_symlink() and "<!-- OLD -->" in (host / "SKILL.md").read_text(encoding="utf-8")
     # 现在用当前仓库（新克隆）更新：dry-run 预览须与 apply 一致
     d_rc, d_out = run_engine("setup", "--dry-run", "--target", "claude", "--skill-mode", "link", home=home)
@@ -136,7 +136,7 @@ def test_link_mode_heals_dangling_link(tmp_path):
     home = make_home(tmp_path, ".claude")
     run_engine("setup", "--target", "claude", "--skill-mode", "link", home=home, repo=old)
     shutil.rmtree(old)
-    host = home / ".claude" / "skills" / "zhuoh-code-standards"
+    host = home / ".claude" / "skills" / "zhuoh-idea-evaluation"
     assert host.is_symlink() and not host.exists()  # 悬空
     rc, out = run_engine("setup", "--target", "claude", "--skill-mode", "link", home=home)
     assert rc == 0, out
@@ -152,7 +152,7 @@ def test_link_mode_dangling_link_dry_run_preview_matches_apply(tmp_path):
     home = make_home(tmp_path, ".claude")
     run_engine("setup", "--target", "claude", "--skill-mode", "link", home=home, repo=old)
     shutil.rmtree(old)
-    host = home / ".claude" / "skills" / "zhuoh-code-standards"
+    host = home / ".claude" / "skills" / "zhuoh-idea-evaluation"
     assert host.is_symlink() and not host.exists()  # 悬空
     d_rc, d_out = run_engine("setup", "--dry-run", "--target", "claude", "--skill-mode", "link", home=home)
     assert d_rc == 0, d_out
@@ -172,15 +172,15 @@ def test_link_mode_dangling_link_dry_run_preview_matches_apply(tmp_path):
 def test_link_mode_foreign_tool_copy_untouched(tmp_path):
     """链接指向仓库外且内容一致（其它工具管理的副本）：跳过不重定向。"""
     home = make_home(tmp_path, ".claude")
-    foreign = tmp_path / "magpie-lib" / "zhuoh-code-standards"
-    shutil.copytree(REPO / "skills" / "zhuoh-code-standards", foreign)
+    foreign = tmp_path / "magpie-lib" / "zhuoh-idea-evaluation"
+    shutil.copytree(REPO / "skills" / "zhuoh-idea-evaluation", foreign)
     hs = home / ".claude" / "skills"
     hs.mkdir()
-    os.symlink(foreign, hs / "zhuoh-code-standards", target_is_directory=True)
+    os.symlink(foreign, hs / "zhuoh-idea-evaluation", target_is_directory=True)
     rc, out = run_engine("setup", "--target", "claude", "--skill-mode", "link", home=home)
     assert rc == 0, out
     assert "跳过" in out and "内容与源一致" in out
-    assert (hs / "zhuoh-code-standards").resolve().is_relative_to(foreign.parent)
+    assert (hs / "zhuoh-idea-evaluation").resolve().is_relative_to(foreign.parent)
 
 
 # ---------- ④ BOM 收敛 ----------
@@ -189,7 +189,7 @@ def test_bom_only_drift_strips_and_converges(tmp_path):
     """已安装 SKILL.md 仅带 BOM：setup 备份后剥离，doctor 不再报不一致。"""
     home = make_home(tmp_path, ".claude")
     run_engine("setup", "--target", "claude", home=home)
-    sk = home / ".claude" / "skills" / "zhuoh-code-standards" / "SKILL.md"
+    sk = home / ".claude" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md"
     d = sk.read_bytes()
     sk.write_bytes(b"\xef\xbb\xbf" + d)
     rc, out = run_engine("setup", "--target", "claude", home=home)
@@ -246,3 +246,26 @@ def test_audit_no_filename_exemption(tmp_path):
     rc, out = run_engine("audit", "--repo", victim)
     assert rc == 2
     assert "GitHub Token" in out
+
+
+def test_setup_skips_skill_cache_files(tmp_path):
+    """技能目录内 __pycache__/*.pyc 是可再生缓存：不随安装拷贝，doctor 也不要求。"""
+    clone = tmp_path / "clone"
+    shutil.copytree(REPO, clone,
+                    ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache", "_backup"))
+    pyc_dir = clone / "skills" / "zhuoh-ppt-maker" / "scripts" / "__pycache__"
+    pyc_dir.mkdir(parents=True)
+    (pyc_dir / "junk.cpython-313.pyc").write_bytes(b"\x00")
+    (clone / "skills" / "zhuoh-ppt-maker" / "scripts" / "junk.pyc").write_bytes(b"\x00")
+
+    home = make_home(tmp_path, ".claude")
+    rc, out = run_engine("setup", "--target", "claude", home=home, repo=clone)
+    assert rc == 0, out
+    inst = home / ".claude" / "skills" / "zhuoh-ppt-maker"
+    assert (inst / "scripts" / "page_plan.py").exists(), out
+    assert not (inst / "scripts" / "__pycache__").exists(), out
+    assert not (inst / "scripts" / "junk.pyc").exists(), out
+
+    rc, out = run_engine("doctor", "--target", "claude", home=home, repo=clone)
+    assert rc == 0, out
+    assert "缺失" not in out, out

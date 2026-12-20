@@ -102,15 +102,15 @@ def test_both_hosts_hierarchical_backups_isolated(tmp_path):
     home.mkdir()
     rc, _ = run_engine("setup", "--target", "both", "--home", str(home))
     assert rc == 0
-    c_skill = home / ".claude" / "skills" / "zhuoh-code-standards" / "SKILL.md"
-    x_skill = home / ".codex" / "skills" / "zhuoh-code-standards" / "SKILL.md"
+    c_skill = home / ".claude" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md"
+    x_skill = home / ".codex" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md"
     c_skill.write_text("CLAUDE-CUSTOM\n", encoding="utf-8")
     x_skill.write_text("CODEX-CUSTOM\n", encoding="utf-8")
 
     rc, out = run_engine("setup", "--target", "both", "--home", str(home))
     assert rc == 0, out
-    c_bak = home / ".zhuoh-agent-backup" / TS / "claude" / "skills" / "zhuoh-code-standards" / f"SKILL_{TS}.md.bak"
-    x_bak = home / ".zhuoh-agent-backup" / TS / "codex" / "skills" / "zhuoh-code-standards" / f"SKILL_{TS}.md.bak"
+    c_bak = home / ".zhuoh-agent-backup" / TS / "claude" / "skills" / "zhuoh-idea-evaluation" / f"SKILL_{TS}.md.bak"
+    x_bak = home / ".zhuoh-agent-backup" / TS / "codex" / "skills" / "zhuoh-idea-evaluation" / f"SKILL_{TS}.md.bak"
     assert c_bak.exists() and x_bak.exists()
     assert c_bak.read_text(encoding="utf-8") == "CLAUDE-CUSTOM\n"
     assert x_bak.read_text(encoding="utf-8") == "CODEX-CUSTOM\n"
@@ -198,7 +198,7 @@ def test_audit_catches_bad_skill_frontmatter(tmp_path):
     import shutil
     victim = tmp_path / "repo"
     shutil.copytree(REPO, victim, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
-    bad = victim / "skills" / "zhuoh-code-standards" / "SKILL.md"
+    bad = victim / "skills" / "zhuoh-idea-evaluation" / "SKILL.md"
     bad.write_text("name: wrong-name\ndescription: test\n", encoding="utf-8")
     rc, out = run_engine("audit", repo=victim)
     assert rc == 2, out
@@ -222,8 +222,8 @@ def test_audit_catches_unclosed_frontmatter(tmp_path):
     import shutil
     victim = tmp_path / "repo"
     shutil.copytree(REPO, victim, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
-    bad = victim / "skills" / "zhuoh-code-standards" / "SKILL.md"
-    bad.write_text("---\nname: zhuoh-code-standards\ndescription: test\n# 正文\n", encoding="utf-8")
+    bad = victim / "skills" / "zhuoh-idea-evaluation" / "SKILL.md"
+    bad.write_text("---\nname: zhuoh-idea-evaluation\ndescription: test\n# 正文\n", encoding="utf-8")
     rc, out = run_engine("audit", repo=victim)
     assert rc == 2, out
     assert "缺少闭合标记" in out

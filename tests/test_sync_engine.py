@@ -154,7 +154,7 @@ def test_target_agents(tmp_path):
     p = home / ".agents" / "AGENTS.md"
     assert p.exists()
     assert norm(read(p)) == expected_rules()
-    assert (home / ".agents" / "skills" / "zhuoh-code-standards" / "SKILL.md").exists()
+    assert (home / ".agents" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").exists()
 
 
 def test_target_both(tmp_path):
@@ -173,7 +173,7 @@ def test_target_zcode(tmp_path):
     p = home / ".zcode" / "AGENTS.md"
     assert p.exists()
     assert norm(read(p)) == expected_rules()
-    assert (home / ".zcode" / "skills" / "zhuoh-code-standards" / "SKILL.md").exists()
+    assert (home / ".zcode" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").exists()
 
 
 def test_target_kimi_code(tmp_path):
@@ -184,7 +184,7 @@ def test_target_kimi_code(tmp_path):
     p = home / ".kimi-code" / "AGENTS.md"
     assert p.exists()
     assert norm(read(p)) == expected_rules()
-    assert (home / ".kimi-code" / "skills" / "zhuoh-code-standards" / "SKILL.md").exists()
+    assert (home / ".kimi-code" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").exists()
 
 
 def test_prompts_copied_for_codex(tmp_path):
@@ -453,15 +453,15 @@ def test_skill_replace_backup_outside_skill_dir(tmp_path):
     home = make_home(tmp_path)
     rc, _ = run_engine("setup", "--target", "claude", "--home", str(home))
     assert rc == 0
-    sp = home / ".claude" / "skills" / "zhuoh-code-standards" / "SKILL.md"
-    modified = skill_text("zhuoh-code-standards") + "\n额外一行\n"
+    sp = home / ".claude" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md"
+    modified = skill_text("zhuoh-idea-evaluation") + "\n额外一行\n"
     write(sp, modified)
     rc, out = run_engine("setup", "--target", "claude", "--home", str(home))
     assert rc == 0, out
-    assert norm(read(sp)) == skill_text("zhuoh-code-standards")
+    assert norm(read(sp)) == skill_text("zhuoh-idea-evaluation")
     assert not list((home / ".claude" / "skills").rglob("*.bak")), "技能目录内不得残留 .bak"
     bak = (home / ".zhuoh-agent-backup" / TS / "claude" / "skills"
-           / "zhuoh-code-standards" / f"SKILL_{TS}.md.bak")
+           / "zhuoh-idea-evaluation" / f"SKILL_{TS}.md.bak")
     assert bak.exists()
     assert norm(read(bak)) == modified
 
@@ -472,7 +472,7 @@ def test_extra_skill_files_untouched(tmp_path):
     home = make_home(tmp_path)
     rc, _ = run_engine("setup", "--target", "claude", "--home", str(home))
     assert rc == 0
-    extra = home / ".claude" / "skills" / "zhuoh-code-standards" / "extra.txt"
+    extra = home / ".claude" / "skills" / "zhuoh-idea-evaluation" / "extra.txt"
     write(extra, "x\n")
     rc, out = run_engine("setup", "--target", "claude", "--home", str(home))
     assert rc == 0, out
@@ -500,13 +500,17 @@ def test_skill_references_updated_and_doctored(tmp_path):
     assert rc == 0, out
 
 
-def test_overlap_hint(tmp_path):
+def test_overlap_and_deprecated_hint(tmp_path):
+    """旧技能名：重叠的报 ≈ 提示，已并入 AGENTS.md 的报废弃提示；均不删除。"""
     home = make_home(tmp_path)
-    write(home / ".claude" / "skills" / "code-standards" / "SKILL.md", "旧版技能\n")
+    write(home / ".claude" / "skills" / "paper-review" / "SKILL.md", "旧版技能\n")
+    write(home / ".claude" / "skills" / "zhuoh-code-standards" / "SKILL.md", "旧代码规范\n")
     (home / ".claude" / "skills" / "my-tool").mkdir(parents=True)
     rc, out = run_engine("setup", "--dry-run", "--target", "claude", "--home", str(home))
     assert rc == 0, out
-    assert "code-standards ≈ zhuoh-code-standards" in out
+    assert "paper-review ≈ zhuoh-paper-writing" in out
+    assert "zhuoh-code-standards [已废弃:" in out
+    assert "已并入 AGENTS.md" in out
     assert "my-tool" in out
 
 

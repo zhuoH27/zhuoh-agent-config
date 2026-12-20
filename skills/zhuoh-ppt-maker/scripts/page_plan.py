@@ -86,7 +86,11 @@ def check_plan(text: str) -> list[str]:
 
 def check_file(path: Path) -> list[str]:
     text = path.read_text(encoding="utf-8-sig")
-    if "任务单" in path.name or "讲给谁听" in text[:400]:
+    is_brief = (
+        "任务单" in path.name
+        or (any(f in text for f in BRIEF_FIELDS) and not PLAN_HEADER_RE.search(text))
+    )
+    if is_brief:
         return check_brief(text)
     return check_plan(text)
 
