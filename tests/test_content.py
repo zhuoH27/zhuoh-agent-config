@@ -127,6 +127,15 @@ def test_manifest_zcode_host_managed():
     assert cfg.get("skills_dir") == "skills"
 
 
+def test_manifest_kimi_code_host_managed():
+    """kimi-code 宿主受管：root=~/.kimi-code、规则 AGENTS.md、技能目录 skills（防宿主清单漏项漂移）。"""
+    hosts = json.loads((REPO / "manifest.json").read_text(encoding="utf-8"))["hosts"]
+    cfg = hosts.get("kimi-code", {})
+    assert cfg.get("root") == "~/.kimi-code"
+    assert cfg.get("rules_target") == "AGENTS.md"
+    assert cfg.get("skills_dir") == "skills"
+
+
 def test_line_count_within_limit():
     targets = list((REPO / "scripts").rglob("*.py")) + list((REPO / "tests").glob("*.py")) + [REPO / "install.ps1"]
     for path in targets:

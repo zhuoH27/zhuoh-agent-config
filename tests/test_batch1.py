@@ -18,7 +18,8 @@ def run_engine(*args, home=None, repo=REPO):
     if home is not None:
         cmd += ["--home", str(home)]
     env = {k: v for k, v in os.environ.items()
-           if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID")}
+           if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID",
+                        "KIMI_CODE_SESSION_ID", "KIMI_CODE_WORKSPACE_ID")}
     env["AGENT_CONFIG_TS"] = "20260101_000000"
     r = subprocess.run(cmd, capture_output=True, cwd=str(repo), env=env, timeout=120)
     out = (r.stdout or b"").decode("utf-8", "replace") + (r.stderr or b"").decode("utf-8", "replace")

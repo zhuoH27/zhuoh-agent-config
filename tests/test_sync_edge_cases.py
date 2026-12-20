@@ -15,6 +15,7 @@ TS = "20260101_000000"
 BEGIN = "<!-- BEGIN: global-iron-rules -->"
 END = "<!-- END: global-iron-rules -->"
 DROP_ENV = {"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "CODEX_SANDBOX",
+            "KIMI_CODE_SESSION_ID", "KIMI_CODE_WORKSPACE_ID",
             "AGENT_CONFIG_TS"}
 
 

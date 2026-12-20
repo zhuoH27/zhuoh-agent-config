@@ -19,6 +19,7 @@ TS = "20260101_000000"
 BEGIN = "<!-- BEGIN: global-iron-rules -->"
 END = "<!-- END: global-iron-rules -->"
 DROP_ENV = {"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "CODEX_SANDBOX",
+            "KIMI_CODE_SESSION_ID", "KIMI_CODE_WORKSPACE_ID",
             "AGENT_CONFIG_TS"}
 
 
@@ -175,6 +176,17 @@ def test_target_zcode(tmp_path):
     assert (home / ".zcode" / "skills" / "zhuoh-code-standards" / "SKILL.md").exists()
 
 
+def test_target_kimi_code(tmp_path):
+    """kimi-code 宿主受管：规则落 ~/.kimi-code/AGENTS.md，技能落 ~/.kimi-code/skills。"""
+    home = make_home(tmp_path)
+    rc, out = run_engine("setup", "--target", "kimi-code", "--home", str(home))
+    assert rc == 0, out
+    p = home / ".kimi-code" / "AGENTS.md"
+    assert p.exists()
+    assert norm(read(p)) == expected_rules()
+    assert (home / ".kimi-code" / "skills" / "zhuoh-code-standards" / "SKILL.md").exists()
+
+
 def test_prompts_copied_for_codex(tmp_path):
     home = make_home(tmp_path)
     rc, out = run_engine("setup", "--target", "codex", "--home", str(home))
@@ -218,6 +230,16 @@ def test_auto_env_codex_thread(tmp_path):
     assert "环境变量 -> codex" in out
 
 
+def test_auto_env_kimi_code(tmp_path):
+    home = make_home(tmp_path)
+    rc, out = run_engine("setup", "--target", "auto", "--home", str(home),
+                         env_extra={"KIMI_CODE_SESSION_ID": "s-1"})
+    assert rc == 0, out
+    assert "环境变量 -> kimi-code" in out
+    assert not rules_path(home, "claude").exists()
+    assert (home / ".kimi-code" / "AGENTS.md").exists()
+
+
 def test_auto_single_host_dir(tmp_path):
     home = make_home(tmp_path)
     (home / ".codex").mkdir()
@@ -232,6 +254,14 @@ def test_auto_single_host_zcode(tmp_path):
     rc, out = run_engine("setup", "--dry-run", "--target", "auto", "--home", str(home))
     assert rc == 0, out
     assert "仅存在 ~/.zcode" in out
+
+
+def test_auto_single_host_kimi_code(tmp_path):
+    home = make_home(tmp_path)
+    (home / ".kimi-code").mkdir()
+    rc, out = run_engine("setup", "--dry-run", "--target", "auto", "--home", str(home))
+    assert rc == 0, out
+    assert "仅存在 ~/.kimi-code" in out
 
 
 def test_auto_two_hosts_conflict(tmp_path):
@@ -257,7 +287,7 @@ def test_auto_no_hosts_error(tmp_path):
     home = make_home(tmp_path)
     rc, out = run_engine("setup", "--target", "auto", "--home", str(home))
     assert rc != 0
-    assert "未检测到 ~/.claude、~/.codex、~/.agents 或 ~/.zcode" in out
+    assert "未检测到 ~/.claude、~/.codex、~/.agents、~/.zcode 或 ~/.kimi-code" in out
 
 
 def test_auto_three_hosts_message(tmp_path):
@@ -525,5 +555,5 @@ def test_status_json(tmp_path):
     assert rc == 0, out
     data = json.loads(out)
     assert data["version"] == _core_version()
-    assert set(data["hosts"]) == {"claude", "codex", "agents", "zcode"}
+    assert set(data["hosts"]) == {"claude", "codex", "agents", "zcode", "kimi-code"}
     assert data["hosts"]["claude"]["skills"] == []

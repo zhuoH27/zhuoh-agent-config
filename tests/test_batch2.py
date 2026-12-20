@@ -12,6 +12,7 @@ REPO = Path(__file__).resolve().parent.parent
 PS = shutil.which("powershell.exe")
 TS = "20260101_000000"
 DROP_ENV = {"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "CODEX_SANDBOX",
+            "KIMI_CODE_SESSION_ID", "KIMI_CODE_WORKSPACE_ID",
             "AGENT_CONFIG_TS"}
 
 

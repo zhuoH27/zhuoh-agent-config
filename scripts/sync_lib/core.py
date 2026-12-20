@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "3.9.0"
+VERSION = "3.10.0"
 BEGIN_MARK = "<!-- BEGIN: global-iron-rules -->"
 END_MARK = "<!-- END: global-iron-rules -->"
 TS_RE = re.compile(r"^\d{8}_\d{6}$")
@@ -235,17 +235,19 @@ def resolve_targets(target_arg, mf, home, env=None):
             return ["claude"], "环境变量 -> claude"
         if env.get("CODEX_THREAD_ID"):
             return ["codex"], "环境变量 -> codex"
+        if env.get("KIMI_CODE_SESSION_ID"):
+            return ["kimi-code"], "环境变量 -> kimi-code"
         existing = [k for k in known if mf.host_root(k, home).exists()]
         if len(existing) > 1:
             die(f"检测到多个宿主（{'、'.join(existing)}），无法唯一确定，请用 --target 明确指定。")
         if len(existing) == 1:
             k = existing[0]
             label = {"claude": "仅存在 ~/.claude", "codex": "仅存在 ~/.codex",
-                     "zcode": "仅存在 ~/.zcode"}.get(
+                     "zcode": "仅存在 ~/.zcode", "kimi-code": "仅存在 ~/.kimi-code"}.get(
                 k, f"仅存在 {mf.hosts[k]['root']}"
             )
             return [k], label
-        die("未检测到 ~/.claude、~/.codex、~/.agents 或 ~/.zcode，请用 --target 明确指定（可先创建对应目录）。")
+        die("未检测到 ~/.claude、~/.codex、~/.agents、~/.zcode 或 ~/.kimi-code，请用 --target 明确指定（可先创建对应目录）。")
     if target_arg == "both":
         return ["claude", "codex"], "both"
     if target_arg in known:

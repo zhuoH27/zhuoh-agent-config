@@ -23,6 +23,11 @@
       "root": "~/.zcode",
       "rules_target": "AGENTS.md",
       "skills_dir": "skills"
+    },
+    "kimi-code": {
+      "root": "~/.kimi-code",
+      "rules_target": "AGENTS.md",
+      "skills_dir": "skills"
     }
   },
   "sources": {

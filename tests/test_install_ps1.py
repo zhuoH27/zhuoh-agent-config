@@ -18,6 +18,7 @@ INSTALL = REPO / "install.ps1"
 TS = "20260101_000000"
 BANNER = "未检测到 Python，使用裸机兜底模式"
 DROP_ENV = {"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "CODEX_SANDBOX",
+            "KIMI_CODE_SESSION_ID", "KIMI_CODE_WORKSPACE_ID",
             "AGENT_CONFIG_TS"}
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="install.ps1 兜底仅 Windows")
@@ -285,6 +286,29 @@ def test_fallback_explicit_zcode_target(tmp_path):
     assert BANNER in out
     assert rc == 0
     assert "全局核心铁律" in (home / ".zcode" / "AGENTS.md").read_text(encoding="utf-8")
+
+
+def test_fallback_explicit_kimi_code_target(tmp_path):
+    """显式 --target kimi-code 有效（target 白名单含 kimi-code，不再报未知参数）。"""
+    home = make_home(tmp_path)
+    (home / ".kimi-code").mkdir()
+    rc, out = run_fallback("--target", "kimi-code", "--home", str(home), home=home)
+    assert BANNER in out
+    assert rc == 0
+    assert "全局核心铁律" in (home / ".kimi-code" / "AGENTS.md").read_text(encoding="utf-8")
+    assert (home / ".kimi-code" / "skills" / "zhuoh-code-standards" / "SKILL.md").exists()
+
+
+def test_fallback_auto_kimi_code_host(tmp_path):
+    """auto 只检测到 ~/.kimi-code：兜底装到 kimi-code 宿主（规则 + 技能）。"""
+    home = make_home(tmp_path)
+    (home / ".kimi-code").mkdir()
+    rc, out = run_fallback("--target", "auto", "--home", str(home), home=home)
+    assert BANNER in out
+    assert rc == 0
+    rules = home / ".kimi-code" / "AGENTS.md"
+    assert "全局核心铁律" in rules.read_text(encoding="utf-8")
+    assert (home / ".kimi-code" / "skills" / "zhuoh-code-standards" / "SKILL.md").exists()
 
 
 def test_fallback_zcode_claude_conflict(tmp_path):
