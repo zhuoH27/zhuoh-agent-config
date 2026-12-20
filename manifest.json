@@ -38,8 +38,8 @@
   "skill_versions": {
     "zhuoh-code-standards": "1.1.0",
     "zhuoh-idea-evaluation": "1.0.0",
-    "zhuoh-paper-writing": "1.0.0",
-    "zhuoh-ppt-maker": "1.0.0"
+    "zhuoh-paper-writing": "1.1.0",
+    "zhuoh-ppt-maker": "1.1.0"
   },
   "known_overlaps": {
     "coding-standards": "zhuoh-code-standards",
