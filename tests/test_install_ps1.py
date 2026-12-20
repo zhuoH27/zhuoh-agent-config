@@ -5,6 +5,7 @@ PATH 清空强迫 Get-Command 找不到 Python，必然进入裸机兜底分支�
 全部隔离到临时 home（带空格路径），绝不触碰真实 ~/.agents 等。
 每例先断言兜底横幅，确保没有误入引擎分支。
 """
+import json
 import os
 import re
 import shutil
@@ -26,7 +27,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="install.ps1 兜
 PS = shutil.which("powershell.exe")
 
 
-def run_fallback(*args, home, env_extra=None):
+def run_fallback(*args, home, env_extra=None, install=INSTALL):
     if PS is None:
         pytest.skip("powershell.exe 不可用")
     env = {k: v for k, v in os.environ.items() if k not in DROP_ENV}
@@ -37,7 +38,7 @@ def run_fallback(*args, home, env_extra=None):
     if env_extra:
         env.update(env_extra)
     r = subprocess.run([PS, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                        "-File", str(INSTALL), *args],
+                        "-File", str(install), *args],
                        capture_output=True, env=env, timeout=120, cwd=str(REPO))
     out = (r.stdout or b"").decode("utf-8", "replace") + (r.stderr or b"").decode("utf-8", "replace")
     return r.returncode, out
@@ -47,6 +48,19 @@ def make_home(tmp_path):
     d = tmp_path / "home dir"  # 带空格：验证 -File 参数透传
     d.mkdir()
     return d
+
+
+def make_mini_repo(tmp_path, mutate=None):
+    """复制最小安装源到临时目录（install.ps1 按 $PSScriptRoot 找 manifest 与源文件）。"""
+    victim = tmp_path / "repo dir"
+    shutil.copytree(REPO, victim,
+                    ignore=shutil.ignore_patterns(".git", "__pycache__", "_backup", ".pytest_cache", "tests"))
+    if mutate:
+        mf_path = victim / "manifest.json"
+        mf = json.loads(mf_path.read_text(encoding="utf-8"))
+        mutate(mf)
+        mf_path.write_text(json.dumps(mf, ensure_ascii=False, indent=2), encoding="utf-8")
+    return victim
 
 
 def test_fallback_invalid_ts_falls_back(tmp_path):
@@ -341,3 +355,59 @@ def test_fallback_zcode_claude_conflict(tmp_path):
     assert "zcode" in out and "claude" in out
     assert not (home / ".zcode" / "AGENTS.md").exists()
     assert not (home / ".claude" / "CLAUDE.md").exists()
+
+
+def test_fallback_prompts_source_never_repo_root(tmp_path):
+    """sources.prompts 缺失时默认 prompts/ 子目录：不得把仓库根 md（README 等）误拷进 prompts。"""
+    victim = make_mini_repo(tmp_path, lambda mf: mf["sources"].pop("prompts", None))
+    home = make_home(tmp_path)
+    (home / ".codex").mkdir()
+    rc, out = run_fallback("--target", "codex", "--home", str(home), home=home,
+                           install=victim / "install.ps1")
+    assert BANNER in out
+    assert rc == 0, out
+    pdir = home / ".codex" / "prompts"
+    assert (pdir / "sync.md").exists()
+    leaked = sorted(p.name for p in pdir.glob("*.md") if p.name != "sync.md")
+    assert not leaked, f"仓库根 md 被误拷进 prompts: {leaked}"
+
+
+def test_fallback_targets_follow_manifest(tmp_path):
+    """宿主清单与 root 以 manifest 为准：自定义宿主可显式安装，auto 按 manifest root 探测。"""
+    victim = make_mini_repo(
+        tmp_path,
+        lambda mf: mf["hosts"].update({"myhost": {
+            "root": "~/.myhost", "rules_target": "AGENTS.md", "skills_dir": "skills"}}),
+    )
+    home = make_home(tmp_path)
+    (home / ".myhost").mkdir()
+    rc, out = run_fallback("--target", "myhost", "--home", str(home), home=home,
+                           install=victim / "install.ps1")
+    assert rc == 0, out
+    assert "全局核心铁律" in (home / ".myhost" / "AGENTS.md").read_text(encoding="utf-8")
+
+    home2 = tmp_path / "home2"
+    home2.mkdir()
+    (home2 / ".myhost").mkdir()
+    rc, out = run_fallback("--target", "auto", "--home", str(home2), home=home2,
+                           install=victim / "install.ps1")
+    assert rc == 0, out
+    assert (home2 / ".myhost" / "AGENTS.md").exists()
+
+    rc, out = run_fallback("--target", "nope", "--home", str(home), home=home,
+                           install=victim / "install.ps1")
+    assert rc != 0
+    assert "未知 --target" in out
+
+
+def test_fallback_no_diag_noise_on_routine_overwrite(tmp_path):
+    """常规覆盖是预期路径：不得输出 [diag] 诊断噪音（仅异常诊断保留）。"""
+    home = make_home(tmp_path)
+    (home / ".agents").mkdir()
+    rules = home / ".agents" / "AGENTS.md"
+    rules.write_text("OLD\n", encoding="utf-8")
+    rc, out = run_fallback("--target", "agents", "--home", str(home),
+                           "--mode", "replace", home=home)
+    assert BANNER in out
+    assert rc == 0, out
+    assert "[diag]" not in out

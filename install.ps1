@@ -6,7 +6,7 @@
 #           --mode append|replace|abort --home 目录 --version
 # 安全边界：无网络访问；不执行任意代码；备份统一存 ~/.zhuoh-agent-backup/<TS>/<host>/...。
 
-$VERSION = '3.10.1'
+$VERSION = '3.10.2'
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {}
 
@@ -105,6 +105,14 @@ $ts = if ($env:AGENT_CONFIG_TS -match '^\d{8}_\d{6}$') { $env:AGENT_CONFIG_TS } 
 $broot = Join-Path $realHome ".zhuoh-agent-backup\$ts"
 $script:BackupUsed = $false
 
+function Resolve-HostRoot([string]$hr) {
+    # 与引擎 core.expand_user 口径一致：~ 开头或绝对路径；非法返回 $null
+    if ($hr -eq '~') { return $realHome }
+    if ($hr.StartsWith('~')) { return Join-Path $realHome ($hr -replace '^~[\\/]+', '') }
+    if ([IO.Path]::IsPathRooted($hr)) { return $hr }
+    return $null
+}
+
 function Backup-Target([string]$srcFile, [string]$hostKey, [string]$hostRoot) {
     $stem = [IO.Path]::GetFileNameWithoutExtension($srcFile)
     $ext = [IO.Path]::GetExtension($srcFile)
@@ -152,18 +160,14 @@ if (-not $manifest.sources -or -not $manifest.sources.rules -or -not $manifest.s
 }
 
 function Test-SameFile([string]$a, [string]$b) {
-    # 幂等判定：先比大小再比 SHA256，相同则跳过写入与备份
-    # 诊断输出：比对失败时把差异打到日志，便于 CI 排查
+    # 幂等判定：先比大小再比字节内容，相同则跳过写入与备份。
+    # 仅在判定本身出错时留 [diag] 诊断行；正常内容不同是预期路径，不输出噪音。
     try {
         $fa = Get-Item -LiteralPath $a; $fb = Get-Item -LiteralPath $b
-        if ($fa.Length -ne $fb.Length) {
-            Write-Host "[diag] Test-SameFile size differs: $a($($fa.Length)) vs $b($($fb.Length))"
-            return $false
-        }
+        if ($fa.Length -ne $fb.Length) { return $false }
         $ba = [System.IO.File]::ReadAllBytes($fa.FullName)
         $bb = [System.IO.File]::ReadAllBytes($fb.FullName)
-        if ([Convert]::ToBase64String($ba) -ne [Convert]::ToBase64String($bb)) { Write-Host "[diag] Test-SameFile content differs: $a($($fa.Length)) vs $b($($fb.Length))" ; return $false }
-        return $true
+        return ([Convert]::ToBase64String($ba) -eq [Convert]::ToBase64String($bb))
     } catch {
         Write-Host "[diag] Test-SameFile error: $($_.Exception.Message)"
         return $false
@@ -176,10 +180,8 @@ function Copy-Host([string]$key) {
         Write-Fail "manifest hosts.$key 缺少必需字段（root/rules_target/skills_dir）"
     }
     $hr = [string]$h.root
-    if ($hr -eq '~') { $root = $realHome }
-    elseif ($hr.StartsWith('~')) { $root = Join-Path $realHome ($hr -replace '^~[\\/]+', '') }
-    elseif ([IO.Path]::IsPathRooted($hr)) { $root = $hr }
-    else { Write-Fail "manifest root 必须以 ~ 开头或为绝对路径: $hr" }
+    $root = Resolve-HostRoot $hr
+    if ($null -eq $root) { Write-Fail "manifest root 必须以 ~ 开头或为绝对路径: $hr" }
     $rules = Join-Path $root ([string]$h.rules_target)
     $skillsDst = Join-Path $root ([string]$h.skills_dir)
     if (Test-Link $rules) { Write-Fail "$rules 是链接（符号链接/junction/悬空链接），拒绝写入（人工处理）" }
@@ -234,7 +236,9 @@ function Copy-Host([string]$key) {
         }
     }
     if ($h.prompts_dir) {
-        $pSrc = Join-Path $Repo ([string]$manifest.sources.prompts)
+        # 与引擎 core.py 一致：sources.prompts 缺省为 "prompts" 子目录，绝不回落到仓库根（防根目录 md 误拷）
+        $promptsRel = if ($manifest.sources.prompts) { [string]$manifest.sources.prompts } else { 'prompts' }
+        $pSrc = Join-Path $Repo $promptsRel
         if (Test-Path $pSrc) {
             $pdir = Join-Path $root ([string]$h.prompts_dir)
             if (Test-Link $pdir) {
@@ -256,8 +260,9 @@ function Copy-Host([string]$key) {
     }
 }
 
+# 宿主清单与路径以 manifest.json 为单一数据源（与引擎 resolve_targets 口径对齐）
+$hostNames = @($manifest.hosts.PSObject.Properties.Name)
 switch ($target) {
-    { $_ -in 'claude', 'codex', 'agents', 'zcode', 'kimi-code' } { $hosts = @($target) }
     'both' { $hosts = @('claude', 'codex') }
     'auto' {
         if ($env:CLAUDECODE -or $env:CLAUDE_CODE_ENTRYPOINT) {
@@ -268,15 +273,19 @@ switch ($target) {
             $hosts = @('kimi-code')
         } else {
             $found = @()
-            foreach ($h in @('claude', 'codex', 'agents', 'zcode', 'kimi-code')) {
-                if (Test-Path (Join-Path $realHome ('.' + $h))) { $found += $h }
+            foreach ($h in $hostNames) {
+                $r = Resolve-HostRoot ([string]$manifest.hosts.$h.root)
+                if ($r -and (Test-Path -LiteralPath $r)) { $found += $h }
             }
             if ($found.Count -gt 1) { Write-Fail ('检测到多个宿主（{0}），请用 --target 明确指定。' -f ($found -join '、')) }
             if ($found.Count -eq 0) { Write-Fail '未检测到 ~/.claude、~/.codex、~/.agents、~/.zcode 或 ~/.kimi-code，请用 --target 明确指定。' }
             $hosts = $found
         }
     }
-    default { Write-Fail "未知 --target: $target" }
+    default {
+        if ($target -in $hostNames) { $hosts = @($target) }
+        else { Write-Fail "未知 --target: $target" }
+    }
 }
 
 foreach ($h in $hosts) { Copy-Host $h }

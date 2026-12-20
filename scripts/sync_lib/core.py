@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "3.10.1"
+VERSION = "3.10.2"
 BEGIN_MARK = "<!-- BEGIN: global-iron-rules -->"
 END_MARK = "<!-- END: global-iron-rules -->"
 TS_RE = re.compile(r"^\d{8}_\d{6}$")
@@ -243,6 +243,7 @@ def resolve_targets(target_arg, mf, home, env=None):
         if len(existing) == 1:
             k = existing[0]
             label = {"claude": "仅存在 ~/.claude", "codex": "仅存在 ~/.codex",
+                     "agents": "仅存在 ~/.agents",
                      "zcode": "仅存在 ~/.zcode", "kimi-code": "仅存在 ~/.kimi-code"}.get(
                 k, f"仅存在 {mf.hosts[k]['root']}"
             )

@@ -8,18 +8,30 @@ import subprocess
 import sys
 from pathlib import Path
 
+# 兼容 `python -I` 隔离模式，并统一 UTF-8 输出（GBK 控制台防乱码，与 agent_sync.py 同口径）
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+from sync_lib.core import configure_stdio  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
 CORE = REPO / "scripts" / "sync_lib" / "core.py"
 
 
 def main():
+    configure_stdio()
     m = re.search(r'^VERSION = "([^"]+)"', CORE.read_text(encoding="utf-8"), re.M)
     if not m:
         print("[FAIL] core.py 未找到 VERSION 常量")
         sys.exit(1)
     version = m.group(1)
-    r = subprocess.run(["git", "tag", "--points-at", "HEAD"], cwd=str(REPO),
-                       capture_output=True, text=True)
+    try:
+        r = subprocess.run(["git", "tag", "--points-at", "HEAD"], cwd=str(REPO),
+                           capture_output=True, text=True)
+    except OSError as e:
+        print(f"[提示] 无法运行 git（{e}），跳过 tag 一致性检查。")
+        return
     tags = [t.strip() for t in (r.stdout or "").splitlines() if t.strip()]
     expected = [f"v{version}"]
     if not tags:

@@ -250,7 +250,9 @@ def _heal_or_die(sd, tgt_dir, dry_run):
         return False
     reachable = tgt_dir.is_dir()  # 跟随链接判定可达（比 exists 更严：排除解析差异）
     if not reachable:
-        # 悬空链接：删除后重建（junction 用 os.rmdir 兜底）
+        # 失效链接（悬空或目标不是目录）：删除链接后重建（junction 用 os.rmdir 兜底）；
+        # unlink/rmdir 只移除链接本身，原目标数据不受影响
+        dangling = not tgt_dir.exists()  # 跟随判定：False=目标存在但不是目录（如普通文件）
         if not dry_run:
             try:
                 tgt_dir.unlink()
@@ -258,14 +260,18 @@ def _heal_or_die(sd, tgt_dir, dry_run):
                 try:
                     tgt_dir.rmdir()
                 except OSError as e:
-                    die(f"无法移除悬空链接 {tgt_dir}: {e}")
-        verb = "将修复悬空链接" if dry_run else "已清理悬空链接"
-        print(f"  Skill {sd.name}: {verb}（原目标已不可达）")
+                    die(f"无法移除失效链接 {tgt_dir}: {e}")
+        if dangling:
+            verb = "将修复悬空链接" if dry_run else "已清理悬空链接"
+            print(f"  Skill {sd.name}: {verb}（原目标已不可达）")
+        else:
+            verb = "将修复失效链接" if dry_run else "已清理失效链接"
+            print(f"  Skill {sd.name}: {verb}（原链接目标不是目录）")
         return True
     if _skill_link_target_matches(sd, tgt_dir):
         print(f"  Skill {sd.name}: 跳过（链接指向仓库外且内容与源一致，可能是其它工具管理的副本）")
         return False
-    # 内容与源不同：备份链接描述后重定向
+    # 内容与源不同：记录旧目标描述后重定向（删除链接本身不影响旧目标数据）
     try:
         import os as _os
         target_desc = _os.readlink(tgt_dir)
@@ -387,6 +393,16 @@ def apply_prompts(mf, key, home, repo, ts, dry_run, planned=None):
         if existed:
             old_text = read_utf8(tgt)
             if norm_text(old_text) == new_text:
+                # 与 _sync_skill_file 同口径：内容一致仅 BOM 漂移时备份并剥离
+                if tgt.read_bytes()[:3] == BOM:
+                    bak = make_backup(
+                        mf.backup_root(home), tgt, ts,
+                        host_key=key, host_root=host_root, dry_run=dry_run,
+                        planned=planned if dry_run else None,
+                    )
+                    if not dry_run:
+                        atomic_write(tgt, new_text.replace("\n", detect_eol(old_text)))
+                    print(f"  Prompt {f.name}: {'将' if dry_run else ''}仅剥离 BOM（备份 -> {bak}）")
                 continue
             eol = detect_eol(old_text)
             bak = make_backup(
@@ -431,6 +447,15 @@ def cmd_setup(args, repo):
         print("确认后去掉 --dry-run 执行。")
 
 
+def bom_note(path):
+    """内容一致但仍带 BOM：提示下次 setup 自动剥离（doctor 只提示，不计问题）。"""
+    try:
+        with open(path, "rb") as fh:
+            return "含 BOM，下次 setup 自动剥离" if fh.read(3) == BOM else ""
+    except OSError:
+        return ""
+
+
 def verify_content(tgt, src):
     """受管区块逐字一致 + 标记顺序正确 + 铁律编号 1-10。"""
     try:
@@ -465,7 +490,8 @@ def cmd_doctor(args, repo):
         elif not verify_content(tgt, src):
             issues.append(f"[{key}] 规则文件内容与仓库不一致（受管区块/铁律 1-10/UTF-8）")
         else:
-            print(f"[{key}] 规则文件: 一致（受管区块）")
+            note = bom_note(tgt)
+            print(f"[{key}] 规则文件: 一致（受管区块）" + (f"；{note}" if note else ""))
 
         hs = mf.skills_dir(key, home)
         for sd in skill_dirs(repo, mf.skills_src):
@@ -487,6 +513,10 @@ def cmd_doctor(args, repo):
                 )
                 if not same:
                     issues.append(f"[{key}] Skill 与仓库不一致: {sd.name}/{rel.as_posix()}")
+                elif sf.suffix.lower() == ".md":
+                    note = bom_note(tp)
+                    if note:
+                        print(f"[{key}] Skill {sd.name}/{rel.as_posix()}: {note}")
 
         repo_names = {d.name for d in skill_dirs(repo, mf.skills_src)}
         if hs.is_dir():
@@ -509,6 +539,10 @@ def cmd_doctor(args, repo):
                     issues.append(f"[{key}] Prompt 缺失: {pf.name}")
                 elif sha256_norm(tp) != sha256_norm(pf):
                     issues.append(f"[{key}] Prompt 与仓库不一致: {pf.name}")
+                else:
+                    note = bom_note(tp)
+                    if note:
+                        print(f"[{key}] Prompt {pf.name}: {note}")
 
     if issues:
         for i in issues:

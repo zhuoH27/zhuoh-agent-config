@@ -227,3 +227,70 @@ def test_audit_catches_unclosed_frontmatter(tmp_path):
     rc, out = run_engine("audit", repo=victim)
     assert rc == 2, out
     assert "缺少闭合标记" in out
+
+
+def test_link_mode_heals_link_to_file(tmp_path):
+    """skill 目标是链接但指向普通文件：按失效链接清理重建，措辞区分悬空，原文件不动。"""
+    home = tmp_path / "home dir"
+    (home / ".claude" / "skills").mkdir(parents=True)
+    victim = tmp_path / "regular file.md"
+    victim.write_text("FILE-SENTINEL", encoding="utf-8")
+    try:
+        os.symlink(victim, home / ".claude" / "skills" / "zhuoh-idea-evaluation")
+    except (OSError, NotImplementedError) as e:
+        import pytest
+        pytest.skip(f"无法创建符号链接: {e}")
+    rc, out = run_engine("setup", "--target", "claude", "--skill-mode", "link", "--home", str(home))
+    assert rc == 0, out
+    assert "不是目录" in out and "链接 ->" in out
+    assert "悬空链接" not in out
+    assert victim.read_text(encoding="utf-8") == "FILE-SENTINEL"
+    host = home / ".claude" / "skills" / "zhuoh-idea-evaluation"
+    assert host.is_symlink() and host.is_dir()
+
+
+def test_prompt_bom_only_drift_strips_and_converges(tmp_path):
+    """prompts 仅带 BOM：与 skills 同口径备份后剥离，doctor 保持健康。"""
+    home = tmp_path / "home dir"
+    home.mkdir()
+    rc, out = run_engine("setup", "--target", "codex", "--home", str(home))
+    assert rc == 0, out
+    pf = home / ".codex" / "prompts" / "sync.md"
+    pf.write_bytes(b"\xef\xbb\xbf" + pf.read_bytes())
+    rc, out = run_engine("setup", "--target", "codex", "--home", str(home))
+    assert rc == 0, out
+    assert "仅剥离 BOM" in out
+    assert pf.read_bytes()[:3] != b"\xef\xbb\xbf"
+    rc, out = run_engine("doctor", "--target", "codex", "--home", str(home))
+    assert rc == 0, out
+
+
+def test_doctor_notes_bom_drift_without_failing(tmp_path):
+    """规则文件仅带 BOM 漂移：doctor 提示将被 setup 剥离但不计问题（rc=0）。"""
+    home = tmp_path / "home dir"
+    home.mkdir()
+    rc, _ = run_engine("setup", "--target", "claude", "--home", str(home))
+    assert rc == 0
+    rules = home / ".claude" / "CLAUDE.md"
+    rules.write_bytes(b"\xef\xbb\xbf" + rules.read_bytes())
+    rc, out = run_engine("doctor", "--target", "claude", "--home", str(home))
+    assert rc == 0, out
+    assert "含 BOM" in out
+    rc, out = run_engine("setup", "--target", "claude", "--home", str(home))
+    assert rc == 0, out
+    assert "仅剥离 BOM" in out
+    rc, out = run_engine("doctor", "--target", "claude", "--home", str(home))
+    assert rc == 0, out
+    assert "含 BOM" not in out
+
+
+def test_check_release_missing_git_friendly_hint():
+    """机器无 git 时 check_release.py 给出提示并正常退出，不抛 traceback。"""
+    env = {k: v for k, v in os.environ.items() if k not in DROP_ENV}
+    env["PATH"] = ""
+    r = subprocess.run([sys.executable, "-I", str(REPO / "scripts" / "check_release.py")],
+                       capture_output=True, env=env, timeout=60, cwd=str(REPO))
+    out = (r.stdout or b"").decode("utf-8", "replace") + (r.stderr or b"").decode("utf-8", "replace")
+    assert r.returncode == 0, out
+    assert "无法运行 git" in out
+    assert "Traceback" not in out
