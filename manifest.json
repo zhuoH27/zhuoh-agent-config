@@ -36,9 +36,9 @@
     "prompts": "prompts"
   },
   "skill_versions": {
-    "zhuoh-idea-evaluation": "1.0.0",
-    "zhuoh-paper-writing": "1.1.0",
-    "zhuoh-ppt-maker": "1.1.0"
+    "zhuoh-idea-evaluation": "1.1.0",
+    "zhuoh-paper-writing": "1.2.0",
+    "zhuoh-ppt-maker": "1.2.1"
   },
   "known_overlaps": {
     "academic-pptx": "zhuoh-ppt-maker",

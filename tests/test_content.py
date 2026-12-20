@@ -158,17 +158,29 @@ def test_skill_main_size_within_limit():
 
 
 def test_idea_eval_main_size():
-    """zhuoh-idea-evaluation 主文件只留决策骨架与红线（目标 5KB，验收线 5.5KB）。"""
+    """zhuoh-idea-evaluation 主文件只留决策骨架与红线（含调用前置，验收线 6.5KB）。"""
     skill = REPO / "skills" / "zhuoh-idea-evaluation" / "SKILL.md"
     size = skill.stat().st_size
-    assert size <= 5632, f"zhuoh-idea-evaluation SKILL.md {size}B 超 5.5KB，继续拆层到 references/"
+    assert size <= 6656, f"zhuoh-idea-evaluation SKILL.md {size}B 超 6.5KB，继续拆层到 references/"
 
 
 def test_paper_writing_main_size():
-    """paper-writing 主文件只留决策骨架与红线（目标 5KB，验收线 5.5KB）。"""
+    """paper-writing 主文件只留决策骨架与红线（含调用前置，验收线 6.5KB）。"""
     skill = REPO / "skills" / "zhuoh-paper-writing" / "SKILL.md"
     size = skill.stat().st_size
-    assert size <= 5632, f"paper-writing SKILL.md {size}B 超 5.5KB，继续拆层到 references/"
+    assert size <= 6656, f"paper-writing SKILL.md {size}B 超 6.5KB，继续拆层到 references/"
+
+
+def test_skills_prompt_upstream_check():
+    """每个 skill 都带「调用前置：上游更新检查」：只提醒、不自动更新。"""
+    for d in sorted((REPO / "skills").iterdir()):
+        if not d.is_dir():
+            continue
+        text = (d / "SKILL.md").read_text(encoding="utf-8")
+        assert "调用前置" in text and "上游更新检查" in text, f"{d.name} 缺调用前置节"
+        assert "zhuoh-agent-config" in text, f"{d.name} 未给出仓库地址"
+        assert "只提醒" in text and "自动更新" in text, f"{d.name} 未声明只提醒不自动更新"
+        assert f'skill_versions["{d.name}"]' in text, f"{d.name} 未指向 manifest skill_versions 自身条目"
 
 
 def test_skill_names_prefixed():

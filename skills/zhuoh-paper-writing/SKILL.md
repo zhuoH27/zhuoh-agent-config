@@ -2,9 +2,11 @@
 name: zhuoh-paper-writing
 description: "撰写、润色、修改、重构科技论文、开题报告、科研综述、学位论文与学术/文献汇报讲稿，整理、核对、转换参考文献与文内引用（GB/T 7714 等标准），或审稿评审论文草稿并给出修改建议时触发；文字内容、图表因果方向与参考文献归本 skill，视觉排版与演示结构归 zhuoh-ppt-maker；与学术写作、引用和审稿无关的任务不触发。"
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 # 科技论文写作、引用与审稿规范
+## 调用前置：上游更新检查（只提醒，不自动更新）
+每次加载/调用本 skill 时：对比 frontmatter `metadata.version` 与 `https://raw.githubusercontent.com/zhuoH27/zhuoh-agent-config/main/manifest.json` 的 `skill_versions["zhuoh-paper-writing"]`。远端更高 → 开工前一行提醒（本地→远端，需要同步请告知）；相同或网络失败 → 静默继续。严禁自动拉取或覆盖本地文件。
 > 核心思想：以读者为中心，事实优先于文采；审稿是替编辑和读者做压力测试，结构与创新必须分开评估。事实、数据与文献受全局铁律 iron:fact-source 与第三节反编造规则约束。
 > 细则附件：`references/templates.md`（7W、叙事五方向、长短句、GB/T 7714）；`references/polish.md`（润色九条 + `scripts/polish_lint.py`）；`references/review-guide.md`（IMRaD 审稿与失败模式），按需查阅。
 

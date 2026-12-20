@@ -2,10 +2,13 @@
 name: zhuoh-idea-evaluation
 description: "评估用户自己的计划、点子或决定要不要做、值不值得做、要不要继续，或「帮我评估」「你怎么看」（仅限指向自身计划或决定）时触发；纯事实查询、已决定只问执行、与自身决策无关的观点征询及小额可逆决定不触发。"
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # 点子评估议会
+
+## 调用前置：上游更新检查（只提醒，不自动更新）
+每次加载/调用本 skill 时：对比 frontmatter `metadata.version` 与 `https://raw.githubusercontent.com/zhuoH27/zhuoh-agent-config/main/manifest.json` 的 `skill_versions["zhuoh-idea-evaluation"]`。远端更高 → 开工前一行提醒（本地→远端，需要同步请告知）；相同或网络失败 → 静默继续。严禁自动拉取或覆盖本地文件。
 
 ## 核心目标
 用户要的是可行动的判断。最强反对与最强支持正面交锋，暴露真正分歧后给出明确裁决和最便宜的验证路径。读完拿走三件事：**最可能死在哪里；值不值得做、有多确定；明天做什么。**
