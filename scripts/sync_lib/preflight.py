@@ -13,16 +13,19 @@ from sync_lib.core import (
     Manifest,
     is_link,
     marker_pair_ok,
+    points_to,
     skill_dirs,
 )
 
 
-def _rules_ok(tgt):
-    """规则目标可处理：不存在/是健康链接/标记正常的 UTF-8 文本。"""
+def _rules_ok(tgt, src):
+    """规则目标可处理：不存在/是健康链接（指向仓库源）/标记正常的 UTF-8 文本。"""
+    if is_link(tgt):
+        # 与 plan_rules 口径一致：仅指向仓库源的链接判健康放行（apply 将跳过），
+        # 其余链接（含悬空）在此前置硬阻塞，避免 apply 循环中途 die 造成半截写入
+        return None if points_to(tgt, src) else "规则文件是链接（非指向仓库源，含悬空），拒绝写入"
     if not tgt.exists():
         return None
-    if is_link(tgt):
-        return "规则文件是链接（非指向仓库源），拒绝写入"
     try:
         raw = tgt.read_bytes()
         text = raw.decode("utf-8-sig")
@@ -42,7 +45,7 @@ def collect(mf, targets, home, repo):
     for key in targets:
         host_root = mf.host_root(key, home)
         rules = mf.rules_path(key, home)
-        err = _rules_ok(rules)
+        err = _rules_ok(rules, repo / mf.rules_src)
         if err:
             issues.append(f"[{key}] 规则文件 {rules}: {err}")
 

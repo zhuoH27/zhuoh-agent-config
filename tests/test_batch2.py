@@ -82,6 +82,19 @@ def test_deprecated_skill_flagged(tmp_path):
     assert "[已废弃" in out and "sync-back" in out
 
 
+def test_doctor_reports_deprecated_skill(tmp_path):
+    """⑨ doctor 发现宿主残留的已废弃技能：给出提示但不判失败、不删除。"""
+    home = make_home(tmp_path, ".claude")
+    rc, out = run_engine("setup", "--target", "claude", home=home)
+    assert rc == 0, out
+    stale = home / ".claude" / "skills" / "zhuoh-config-sync"
+    stale.mkdir(parents=True)
+    rc2, out2 = run_engine("doctor", "--target", "claude", home=home)
+    assert rc2 == 0, out2
+    assert "zhuoh-config-sync" in out2 and "已废弃" in out2
+    assert stale.exists(), "doctor 不应删除废弃技能"
+
+
 def test_fallback_idempotent_no_backup_duplication(tmp_path):
     """⑧ 兜底重复运行：内容相同不再备份、不再重复写入。"""
     if PS is None:

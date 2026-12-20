@@ -376,6 +376,19 @@ def test_mode_replace_full_file(tmp_path):
     assert norm(read(rules_path(home))) == expected_rules()
 
 
+def test_mode_replace_full_file_preserves_eol(tmp_path):
+    """整文件替换沿用原文件换行风格（CRLF 进 CRLF 出），与 replace_block/append 口径一致。"""
+    home = make_home(tmp_path)
+    write(rules_path(home), "自定义指令\r\n\r\n更多内容\r\n")
+    rc, out = run_engine("setup", "--target", "claude", "--home", str(home),
+                         "--mode", "replace", "--skill-mode", "copy")
+    assert rc == 0, out
+    got = read(rules_path(home))
+    assert b"\r\n" in got
+    assert got.count(b"\n") == got.count(b"\r\n"), "整文件替换应沿用原文件 CRLF，不应混入 LF"
+    assert expected_rules() in norm(got)
+
+
 def test_utf8_reject(tmp_path):
     home = make_home(tmp_path)
     write(rules_path(home), b"\xd6\xd0\xce\xc4 gb\n")

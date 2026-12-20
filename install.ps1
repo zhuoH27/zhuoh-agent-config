@@ -6,7 +6,7 @@
 #           --mode append|replace|abort --home 目录 --version
 # 安全边界：无网络访问；不执行任意代码；备份统一存 ~/.zhuoh-agent-backup/<TS>/<host>/...。
 
-$VERSION = '3.10.0'
+$VERSION = '3.10.1'
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {}
 
@@ -101,7 +101,7 @@ $realHome = if ($homeArg) {
     if ($homeArg -eq '~') { $env:USERPROFILE } elseif ($homeArg -match '^~[\\/]') { Join-Path $env:USERPROFILE ($homeArg -replace '^~[\\/]+', '') } else { $homeArg }
 } else { $env:USERPROFILE }
 
-$ts = if ($env:AGENT_CONFIG_TS) { $env:AGENT_CONFIG_TS } else { [DateTime]::Now.ToString('yyyyMMdd_HHmmss') }
+$ts = if ($env:AGENT_CONFIG_TS -match '^\d{8}_\d{6}$') { $env:AGENT_CONFIG_TS } else { [DateTime]::Now.ToString('yyyyMMdd_HHmmss') }
 $broot = Join-Path $realHome ".zhuoh-agent-backup\$ts"
 $script:BackupUsed = $false
 

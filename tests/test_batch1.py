@@ -69,6 +69,38 @@ def test_preflight_dry_run_reports_same_blocks(tmp_path):
     assert "不是目录" in out
 
 
+def test_preflight_allows_healthy_rules_link(tmp_path):
+    """规则文件是指向仓库源的健康链接：setup 放行（规则跳过），不被 preflight 误拦。"""
+    home = make_home(tmp_path, ".claude")
+    tgt = home / ".claude" / "CLAUDE.md"
+    try:
+        os.symlink(REPO / "AGENTS.md", tgt)
+    except (OSError, NotImplementedError) as e:
+        pytest.skip(f"无法创建符号链接: {e}")
+    rc, out = run_engine("setup", "--target", "claude", home=home)
+    assert rc == 0, out
+    assert "链接已指向仓库源" in out
+    assert tgt.is_symlink(), "健康链接不应被替换"
+    d_rc, d_out = run_engine("doctor", "--target", "claude", home=home)
+    assert d_rc == 0, d_out
+    assert "链接健康" in d_out
+
+
+def test_preflight_blocks_dangling_rules_link_zero_write(tmp_path):
+    """规则文件是悬空链接：preflight 前置硬阻塞，不得先写入其它宿主（零写入契约）。"""
+    home = make_home(tmp_path, ".claude", ".codex")
+    missing = home / "gone.md"
+    try:
+        os.symlink(missing, home / ".codex" / "AGENTS.md")
+    except (OSError, NotImplementedError) as e:
+        pytest.skip(f"无法创建符号链接: {e}")
+    rc, out = run_engine("setup", "--target", "both", home=home)
+    assert rc == 1, out
+    assert "链接" in out and "拒绝写入" in out
+    assert not (home / ".claude" / "CLAUDE.md").exists(), "preflight 失败却写入了 claude"
+    assert not (home / ".codex" / "skills").exists(), "preflight 失败却写入了 codex skills"
+
+
 # ---------- ③ link 三分法 ----------
 
 def test_link_mode_redirects_stale_link(tmp_path):
@@ -204,3 +236,13 @@ def test_audit_repo_itself_still_clean():
     """本仓库对新模式零误报（含 audit.py 自身源码）。"""
     rc, out = run_engine("audit", "--repo", REPO)
     assert rc == 0, out
+
+
+def test_audit_no_filename_exemption(tmp_path):
+    """REFACTOR_PLAN.md 不再是审计豁免文件名：放真密钥照样命中。"""
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "REFACTOR_PLAN.md").write_text("token = 'ghp_" + "a" * 36 + "'\n", encoding="utf-8")
+    rc, out = run_engine("audit", "--repo", victim)
+    assert rc == 2
+    assert "GitHub Token" in out

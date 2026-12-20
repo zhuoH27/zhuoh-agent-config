@@ -6,6 +6,7 @@ PATH 清空强迫 Get-Command 找不到 Python，必然进入裸机兜底分支�
 每例先断言兜底横幅，确保没有误入引擎分支。
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -46,6 +47,23 @@ def make_home(tmp_path):
     d = tmp_path / "home dir"  # 带空格：验证 -File 参数透传
     d.mkdir()
     return d
+
+
+def test_fallback_invalid_ts_falls_back(tmp_path):
+    """AGENT_CONFIG_TS 非法（含路径穿越）：回退真实时间戳，不得把环境变量拼进备份路径。"""
+    home = make_home(tmp_path)
+    (home / ".agents").mkdir()
+    rules = home / ".agents" / "AGENTS.md"
+    rules.write_text("OLD\n", encoding="utf-8")
+    rc, out = run_fallback("--target", "agents", "--home", str(home),
+                           "--mode", "replace", home=home,
+                           env_extra={"AGENT_CONFIG_TS": "..\\evil_000000"})
+    assert BANNER in out
+    assert rc == 0, out
+    roots = [p.name for p in (home / ".zhuoh-agent-backup").iterdir() if p.is_dir()]
+    assert len(roots) == 1, roots
+    assert re.match(r"^\d{8}_\d{6}$", roots[0]), f"备份时间戳应回退为真实时间戳: {roots[0]}"
+    assert not (home / "evil_000000").exists(), "非法 AGENT_CONFIG_TS 造成路径穿越"
 
 
 def test_fallback_agents_auto_success(tmp_path):

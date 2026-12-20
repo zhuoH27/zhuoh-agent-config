@@ -148,8 +148,11 @@ def apply_rules(mf, key, home, mode, repo, ts, dry_run, planned=None):
         rebuild_rules(tgt, src_block, detect_eol(read_utf8(tgt)))
         print("  规则文件: 已最新，仅剥离 BOM")
         return
-    if st in ("new", "replace_file"):
+    if st == "new":
         atomic_write(tgt, src_text.replace("\r\n", "\n"))
+    elif st == "replace_file":
+        eol = detect_eol(read_utf8(tgt))
+        atomic_write(tgt, src_text.replace("\r\n", "\n").replace("\n", eol))
     elif st == "append":
         text = read_utf8(tgt)
         eol = detect_eol(text)
@@ -442,10 +445,8 @@ def cmd_doctor(args, repo):
         for sd in skill_dirs(repo, mf.skills_src):
             tp_dir = hs / sd.name
             if is_link(tp_dir) and not points_to(tp_dir, sd):
-                note = mf.deprecated.get(sd.name, "")
-                deprec = f"；且已废弃（{note}）" if note else ""
                 print(f"[{key}] Skill {sd.name}: 目标是链接（指向仓库外，可能由其它工具管理）——"
-                      f"请人工确认归属，勿直接删除{deprec}")
+                      f"请人工确认归属，勿直接删除")
                 continue
             for sf in sorted(p for p in sd.rglob("*") if p.is_file()):
                 rel = sf.relative_to(sd)
@@ -460,6 +461,18 @@ def cmd_doctor(args, repo):
                 )
                 if not same:
                     issues.append(f"[{key}] Skill 与仓库不一致: {sd.name}/{rel.as_posix()}")
+
+        repo_names = {d.name for d in skill_dirs(repo, mf.skills_src)}
+        if hs.is_dir():
+            stale = []
+            for d in hs.iterdir():
+                try:
+                    if d.is_dir() and d.name not in repo_names and d.name in mf.deprecated:
+                        stale.append(d.name)
+                except OSError:
+                    continue
+            for name in sorted(stale):
+                print(f"[{key}] Skill {name} [已废弃: {mf.deprecated[name]}]——仅提醒，不删除；建议手动清理")
 
         pd = mf.prompts_dir(key, home)
         if pd:

@@ -72,7 +72,7 @@ def audit_repo(repo):
     ]
 
     for p in files:
-        if p.suffix.lower() not in AUDIT_TEXT_SUFFIXES or p.name == "REFACTOR_PLAN.md":
+        if p.suffix.lower() not in AUDIT_TEXT_SUFFIXES:
             continue
         rel = p.relative_to(repo).as_posix()
         try:
