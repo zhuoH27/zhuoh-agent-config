@@ -82,7 +82,11 @@ def test_link_mode_redirects_stale_link(tmp_path):
     run_engine("setup", "--target", "claude", "--skill-mode", "link", home=home, repo=old)
     host = home / ".claude" / "skills" / "zhuoh-code-standards"
     assert host.is_symlink() and "<!-- OLD -->" in (host / "SKILL.md").read_text(encoding="utf-8")
-    # 现在用当前仓库（新克隆）更新
+    # 现在用当前仓库（新克隆）更新：dry-run 预览须与 apply 一致
+    d_rc, d_out = run_engine("setup", "--dry-run", "--target", "claude", "--skill-mode", "link", home=home)
+    assert d_rc == 0, d_out
+    assert "将重定向" in d_out and "将链接 ->" in d_out
+    assert "降级 Copy Mode" not in d_out and "跳过（人工处理）" not in d_out
     rc, out = run_engine("setup", "--target", "claude", "--skill-mode", "link", home=home)
     assert rc == 0, out
     assert "重定向" in out
@@ -105,6 +109,30 @@ def test_link_mode_heals_dangling_link(tmp_path):
     rc, out = run_engine("setup", "--target", "claude", "--skill-mode", "link", home=home)
     assert rc == 0, out
     assert "悬空" in out
+    d_rc, d_out = run_engine("doctor", "--target", "claude", home=home)
+    assert d_rc == 0, d_out
+
+
+def test_link_mode_dangling_link_dry_run_preview_matches_apply(tmp_path):
+    """悬空链接 dry-run 预览须与 apply 一致：预告“将链接”，不得误报“降级 Copy Mode/跳过”。"""
+    old = tmp_path / "oldclone"
+    shutil.copytree(REPO, old, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+    home = make_home(tmp_path, ".claude")
+    run_engine("setup", "--target", "claude", "--skill-mode", "link", home=home, repo=old)
+    shutil.rmtree(old)
+    host = home / ".claude" / "skills" / "zhuoh-code-standards"
+    assert host.is_symlink() and not host.exists()  # 悬空
+    d_rc, d_out = run_engine("setup", "--dry-run", "--target", "claude", "--skill-mode", "link", home=home)
+    assert d_rc == 0, d_out
+    assert "将修复悬空链接" in d_out
+    assert "将链接 ->" in d_out, f"dry-run 应预告重建链接，实际输出:\n{d_out}"
+    assert "降级 Copy Mode" not in d_out
+    assert "跳过（人工处理）" not in d_out
+    # apply 与预览一致：清理悬空链接并重建
+    rc, out = run_engine("setup", "--target", "claude", "--skill-mode", "link", home=home)
+    assert rc == 0, out
+    assert "已清理悬空链接" in out and "链接 ->" in out
+    assert host.is_symlink() and host.exists()
     d_rc, d_out = run_engine("doctor", "--target", "claude", home=home)
     assert d_rc == 0, d_out
 

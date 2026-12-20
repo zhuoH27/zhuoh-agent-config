@@ -40,15 +40,19 @@ zhuoh-agent-config/
 ├── install.ps1                   # 唯一薄入口（PowerShell 5.1+；无 Python 时纯拷贝兜底）
 ├── scripts/
 │   ├── agent_sync.py             # CLI 入口（兼容 python -I 隔离模式）
-│   └── sync_lib/                 # 核心同步引擎（core / sync / audit，仅 Python 标准库）
+│   ├── check_release.py          # 发布一致性提示（VERSION ↔ git tag；CI continue-on-error）
+│   └── sync_lib/                 # 核心同步引擎（core / sync / audit / preflight，仅 Python 标准库）
 ├── LICENSE                       # MIT
 ├── .gitignore / .gitattributes   # 忽略备份与缓存；统一 LF（ps1 例外 CRLF）
 ├── .github/workflows/ci.yml      # Windows 自动测试与 audit 门禁
 ├── tests/
 │   ├── test_sync_engine.py       # 引擎黑盒测试（--home/--repo 沙盒）
 │   ├── test_sync_edge_cases.py   # 引擎安全与边界回归测试
+│   ├── test_batch1.py            # 批次1回归（preflight 零写入、link 三分法、BOM、audit 白名单）
+│   ├── test_batch2.py            # 批次2回归（prompt 链接保护、doctor 措辞、废弃告知、兜底幂等）
 │   ├── test_install_ps1.py       # install.ps1 兜底路径与字节契约测试
 │   ├── test_content.py           # 内容一致性校验（动态遍历 skills/* 与 scripts/**）
+│   ├── test_skill_scripts.py     # skill 随附脚本契约（page_plan / polish_lint）
 │   └── test_pptx_font.py         # zhuoh-ppt-maker 字体片段实测（缺 python-pptx 则跳过）
 ├── skills/                       # 4 个技能
 │   ├── zhuoh-code-standards/

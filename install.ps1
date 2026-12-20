@@ -17,7 +17,7 @@ if ($args.Count -eq 1 -and $args[0] -eq '--version') {
 
 $Repo = $PSScriptRoot
 
-# 定位可用 Python 3.8+（文档推荐 3.10+，CI 仅验证 3.10–3.13；过滤 Microsoft Store WindowsApps 占位别名）
+# 定位可用 Python 3.10+（门槛与文档/CI 矩阵一致，3.8/3.9 已 EOL 不再放行；过滤 Microsoft Store WindowsApps 占位别名）
 $Py = $null
 $PyArgs = @()
 foreach ($cmdName in @('python', 'python3', 'py')) {
@@ -27,7 +27,7 @@ foreach ($cmdName in @('python', 'python3', 'py')) {
         if ($cand.Source -match 'WindowsApps\\python3?\.exe$') { continue }
         $tryArgs = if ($cand.Source -match 'py\.exe$') { @('-3') } else { @() }
         try {
-            & $cand.Source @tryArgs -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)" *> $null
+            & $cand.Source @tryArgs -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" *> $null
             if ($LASTEXITCODE -eq 0) {
                 $Py = $cand
                 $PyArgs = $tryArgs

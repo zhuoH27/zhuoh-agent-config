@@ -232,7 +232,7 @@ def _heal_or_die(sd, tgt_dir, dry_run):
                     tgt_dir.rmdir()
                 except OSError as e:
                     die(f"无法移除悬空链接 {tgt_dir}: {e}")
-        verb = "将修复悬空链接"
+        verb = "将修复悬空链接" if dry_run else "已清理悬空链接"
         print(f"  Skill {sd.name}: {verb}（原目标已不可达）")
         return True
     if _skill_link_target_matches(sd, tgt_dir):
@@ -266,14 +266,16 @@ def apply_skills(mf, key, home, skill_mode, repo, ts, dry_run, planned=None):
     for sd in skill_dirs(repo, mf.skills_src):
         tgt_dir = hs / sd.name
         if skill_mode == "link":
+            relink = False
             if is_link(tgt_dir):
                 if not _heal_or_die(sd, tgt_dir, dry_run):
                     continue
+                relink = True  # 悬空修复或旧目标重定向后，真实执行会重建链接
             if dry_run:
                 if points_to(tgt_dir, sd):
                     print(f"  Skill {sd.name}: 跳过（链接已指向仓库源）")
                     continue
-                if not tgt_dir.exists() and not is_link(tgt_dir):
+                if relink or (not tgt_dir.exists() and not is_link(tgt_dir)):
                     print(f"  Skill {sd.name}: 将链接 -> {sd}")
                     continue
                 print(f"  Skill {sd.name}: 目标已存在，将降级 Copy Mode")
