@@ -40,7 +40,7 @@ zhuoh-agent-config/
 ├── install.ps1                   # 唯一薄入口（PowerShell 5.1+；无 Python 时纯拷贝兜底）
 ├── scripts/
 │   ├── agent_sync.py             # CLI 入口（兼容 python -I 隔离模式）
-│   ├── check_release.py          # 发布一致性提示（VERSION ↔ git tag；CI continue-on-error）
+│   ├── check_release.py          # 发布门禁（VERSION ↔ git tag 对账；push 时 --strict 硬校验）
 │   └── sync_lib/                 # 核心同步引擎（core / sync / audit / preflight，仅 Python 标准库）
 ├── LICENSE                       # MIT
 ├── .gitignore / .gitattributes   # 忽略备份与缓存；统一 LF（ps1 例外 CRLF）
@@ -121,15 +121,15 @@ New-Item -ItemType SymbolicLink -Path "$env:USERPROFILE\.zcode\skills\zhuoh-ppt-
 python -m pip install -r requirements-dev.txt
 python -m pytest tests/ -q
 ```
-测试全部通过 `--home` / `--repo` 指向临时目录运行（含带空格的路径），不触碰真实配置。CI（`.github/workflows/ci.yml`）在 Windows 上以 Python 3.10–3.13 矩阵跑同一套测试，3.12 档执行 `audit` 门禁与 `check_release.py` 发布一致性提示。
+测试全部通过 `--home` / `--repo` 指向临时目录运行（含带空格的路径），不触碰真实配置。CI（`.github/workflows/ci.yml`）在 Windows 上以 Python 3.10–3.13 矩阵跑同一套测试，3.12 档执行 `audit` 门禁与 `check_release.py` 发布门禁（push 时 `--strict` 硬校验，PR 时提示不拦截）。
 
 ## 版本
 当前版本见 `scripts/sync_lib/core.py` 头部的 `VERSION` 常量（与 `install.ps1` 保持同步）。发布固定版本：
 ```bash
 git tag vX.Y.Z
-git push origin vX.Y.Z
+git push origin main vX.Y.Z
 ```
-tag 与 push 必须使用同一个版本号。`scripts/check_release.py` 可随时校验 HEAD tag 与 VERSION 是否同号。**注意：仓库历史上的 v1.x–v2.x 系列标签属旧安装器结构（当时还没有 Python 引擎 `scripts/agent_sync.py`），不可按本文档使用**；固定版本请使用与当前引擎配套的 v3 起的标签。`manifest.json` 的 `schema_version` 是 manifest 结构版本（当前为 1），与引擎 VERSION 是两套体系。
+tag 与 push 必须使用同一个版本号；建议 commit 与 tag 一并推送，CI 的发布门禁会在版本已提升但缺少对应 tag（漏打）或 tag 错号时失败。`python scripts/check_release.py` 可随时本地校验，`--strict` 为门禁口径（漏打/错打 tag 非零退出）。**注意：仓库历史上的 v1.x–v2.x 系列标签属旧安装器结构（当时还没有 Python 引擎 `scripts/agent_sync.py`），不可按本文档使用**；固定版本请使用与当前引擎配套的 v3 起的标签。`manifest.json` 的 `schema_version` 是 manifest 结构版本（当前为 1），与引擎 VERSION 是两套体系。
 
 ## 许可
 MIT，见 `LICENSE`。

@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -17,6 +18,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-tags: true
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
@@ -52,7 +55,10 @@ jobs:
       - name: Audit gate (3.12 only)
         if: matrix.python-version == '3.12'
         run: python scripts/agent_sync.py audit
-      - name: Release consistency hint
-        if: matrix.python-version == '3.12'
+      - name: Release gate (3.12 only, push)
+        if: matrix.python-version == '3.12' && github.event_name == 'push'
+        run: python scripts/check_release.py --strict
+      - name: Release consistency hint (3.12 only, PR)
+        if: matrix.python-version == '3.12' && github.event_name == 'pull_request'
         continue-on-error: true
         run: python scripts/check_release.py
