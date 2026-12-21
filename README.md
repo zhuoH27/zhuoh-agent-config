@@ -91,7 +91,7 @@ New-Item -ItemType SymbolicLink -Path "$env:USERPROFILE\.zcode\skills\zhuoh-ppt-
 - **疑似旧版铁律**（含“全局核心铁律”或“不可逆操作确认”字样）：dry-run 输出 `[警告]`，请人工合并或确认后用 `--mode replace`。
 - **已有一对标记**：只替换 BEGIN 到 END 之间的区块，不碰其余内容。
 - **标记异常**（数量不对、不独占一行或 END 在 BEGIN 之前）：停止，不自动修，先人工确认。
-- **编码与格式**：非 UTF-8 规则文件报错停止；换行风格沿用原文件；写入 UTF-8 无 BOM，BOM 会在写入时剥离（先备份）。
+- **编码与格式**：非 UTF-8 文件（规则文件与技能/提示词 .md）报错停止、零写入（preflight 预检覆盖，不再中途 die）；换行风格沿用原文件，受管区块之外逐字不动；写入 UTF-8 无 BOM，BOM 会在写入时剥离（先备份）。
 
 ## 更新
 1. 改本仓库里的 `AGENTS.md` 或 `skills/*`，确认后 commit 并 push。

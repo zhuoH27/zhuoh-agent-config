@@ -16,7 +16,9 @@ from sync_lib.core import (
     die,
     home_base,
     is_link,
+    is_skill_cache,
     make_backup,
+    marker_stats,
     norm_text,
     points_to,
     read_utf8,
@@ -24,41 +26,13 @@ from sync_lib.core import (
     sha256_norm,
     sha256_raw,
     skill_dirs,
+    skill_files,
     try_link,
     ts_now,
 )
 from sync_lib.preflight import check_or_die
 
-# 技能目录内可再生缓存：不同步、不比对、不随 copytree 安装
-SKILL_CACHE_DIRS = {"__pycache__"}
-SKILL_CACHE_SUFFIXES = {".pyc", ".pyo"}
 SKILL_COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo")
-
-
-def _is_skill_cache(rel_parts) -> bool:
-    if any(part in SKILL_CACHE_DIRS for part in rel_parts):
-        return True
-    name = rel_parts[-1].lower() if rel_parts else ""
-    return name.endswith(tuple(SKILL_CACHE_SUFFIXES))
-
-
-def skill_files(skill_dir):
-    """技能目录下应同步的文件（过滤 __pycache__ / *.pyc 等可再生缓存）。"""
-    out = []
-    for p in skill_dir.rglob("*"):
-        if not p.is_file():
-            continue
-        if _is_skill_cache(p.relative_to(skill_dir).parts):
-            continue
-        out.append(p)
-    return sorted(out)
-
-
-def marker_stats(text):
-    tb, te = text.count(BEGIN_MARK), text.count(END_MARK)
-    exact = lambda m: sum(1 for ln in text.splitlines() if ln.strip() == m)
-    ordered = (tb == 1 and te == 1 and text.index(BEGIN_MARK) < text.index(END_MARK))
-    return tb, te, exact(BEGIN_MARK), exact(END_MARK), ordered
 
 
 def load_block(repo, rules_rel="AGENTS.md"):
@@ -125,15 +99,16 @@ def plan_rules(mf, key, home, mode, repo, ts, planned=None):
     return "replace_block", tgt, bak, "替换受管区块"
 
 
-def rebuild_rules(tgt, src_block, eol):
-    """替换目标文件 BEGIN..END 区块，保留其余内容与换行风格。"""
+def rebuild_rules(tgt, src_block):
+    """替换 BEGIN..END 区块；区块外逐字保留（含原换行风格），不整体改写。"""
     text = read_utf8(tgt)
+    eol = detect_eol(text)
     body = (
         text[:text.index(BEGIN_MARK)]
-        + src_block
+        + src_block.replace("\r\n", "\n").replace("\n", eol)
         + text[text.index(END_MARK) + len(END_MARK):]
     )
-    atomic_write(tgt, body.replace("\r\n", "\n").replace("\n", eol))
+    atomic_write(tgt, body)
 
 
 def apply_rules(mf, key, home, mode, repo, ts, dry_run, planned=None):
@@ -152,6 +127,8 @@ def apply_rules(mf, key, home, mode, repo, ts, dry_run, planned=None):
         "replace_block": "替换受管区块",
         "replace_file": "整文件替换",
     }[st]
+    if st == "replace_block" and reason.startswith("已最新"):
+        label = "仅剥离 BOM"
     suffix = f"；{reason.split('；', 1)[1]}" if reason.startswith("追加") and "警告" in reason else ""
 
     if dry_run:
@@ -169,7 +146,7 @@ def apply_rules(mf, key, home, mode, repo, ts, dry_run, planned=None):
 
     src_text, src_block = load_block(repo, mf.rules_src)
     if st == "replace_block" and reason.startswith("已最新"):
-        rebuild_rules(tgt, src_block, detect_eol(read_utf8(tgt)))
+        rebuild_rules(tgt, src_block)
         print("  规则文件: 已最新，仅剥离 BOM")
         return
     if st == "new":
@@ -180,16 +157,15 @@ def apply_rules(mf, key, home, mode, repo, ts, dry_run, planned=None):
     elif st == "append":
         text = read_utf8(tgt)
         eol = detect_eol(text)
-        base = norm_text(text)
-        if base:
-            if not base.endswith("\n"):
-                base += "\n"
-            body = (base + "\n" + norm_text(src_block) + "\n").replace("\n", eol)
+        block = src_block.replace("\r\n", "\n").replace("\n", eol)
+        if text:
+            head = text if text.endswith("\n") else text + eol
+            body = head + eol + block + eol
         else:
-            body = (norm_text(src_block) + "\n").replace("\n", eol)
+            body = block + eol
         atomic_write(tgt, body)
     else:
-        rebuild_rules(tgt, src_block, detect_eol(read_utf8(tgt)))
+        rebuild_rules(tgt, src_block)
     print(f"  规则文件: {label}{suffix}（{tgt}）")
 
 
@@ -346,7 +322,7 @@ def apply_skills(mf, key, home, skill_mode, repo, ts, dry_run, planned=None):
             p.relative_to(tgt_dir).as_posix()
             for p in tgt_dir.rglob("*")
             if p.is_file()
-            and not _is_skill_cache(p.relative_to(tgt_dir).parts)
+            and not is_skill_cache(p.relative_to(tgt_dir).parts)
             and not (sd / p.relative_to(tgt_dir)).exists()
         )
         if extras:
@@ -424,7 +400,7 @@ def cmd_setup(args, repo):
     targets, label = resolve_targets(args.target, mf, home)
     rules_mode = args.mode or "append"
     skill_mode = args.skill_mode or mf.default_mode
-    check_or_die(mf, targets, home, repo)
+    check_or_die(mf, targets, home, repo, rules_mode)
     print(
         f"agent-config {VERSION} setup（rules_mode={rules_mode}, skill_mode={skill_mode}）\n"
         f"宿主: {label}\n备份根目录: {mf.backup_root(home)}"

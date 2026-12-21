@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "3.10.2"
+VERSION = "3.10.3"
 BEGIN_MARK = "<!-- BEGIN: global-iron-rules -->"
 END_MARK = "<!-- END: global-iron-rules -->"
 TS_RE = re.compile(r"^\d{8}_\d{6}$")
@@ -106,10 +106,12 @@ def detect_eol(text):
     return "\r\n" if "\r\n" in text else "\n"
 
 
-def marker_pair_ok(text):
-    """受管标记成对、各一次、BEGIN 在 END 之前（不含独占行校验）。"""
+def marker_stats(text):
+    """受管标记全口径：计数、独占一行、BEGIN 在 END 之前（preflight 与 plan 同用）。"""
     tb, te = text.count(BEGIN_MARK), text.count(END_MARK)
-    return tb == 1 and te == 1 and text.index(BEGIN_MARK) < text.index(END_MARK)
+    exact = lambda m: sum(1 for ln in text.splitlines() if ln.strip() == m)
+    ordered = (tb == 1 and te == 1 and text.index(BEGIN_MARK) < text.index(END_MARK))
+    return tb, te, exact(BEGIN_MARK), exact(END_MARK), ordered
 
 
 def atomic_write(path, data):
@@ -259,6 +261,30 @@ def resolve_targets(target_arg, mf, home, env=None):
 def skill_dirs(repo, skills_rel="skills"):
     src = Path(repo) / skills_rel
     return sorted(d for d in src.iterdir() if d.is_dir()) if src.is_dir() else []
+
+
+# 技能目录内可再生缓存：不同步、不比对、不随 copytree 安装
+SKILL_CACHE_DIRS = {"__pycache__"}
+SKILL_CACHE_SUFFIXES = {".pyc", ".pyo"}
+
+
+def is_skill_cache(rel_parts) -> bool:
+    if any(part in SKILL_CACHE_DIRS for part in rel_parts):
+        return True
+    name = rel_parts[-1].lower() if rel_parts else ""
+    return name.endswith(tuple(SKILL_CACHE_SUFFIXES))
+
+
+def skill_files(skill_dir):
+    """技能目录下应同步的文件（过滤 __pycache__ / *.pyc 等可再生缓存）。"""
+    out = []
+    for p in skill_dir.rglob("*"):
+        if not p.is_file():
+            continue
+        if is_skill_cache(p.relative_to(skill_dir).parts):
+            continue
+        out.append(p)
+    return sorted(out)
 
 
 def try_link(src, tgt, is_dir):

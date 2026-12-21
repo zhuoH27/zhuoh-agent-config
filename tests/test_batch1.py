@@ -48,6 +48,65 @@ def test_preflight_blocks_partial_write(tmp_path):
     assert "USER CONTENT" in bad.read_text(encoding="utf-8")
 
 
+def test_preflight_inline_marker_zero_write(tmp_path):
+    """标记不独占一行也属标记异常：preflight 拦截，多宿主零写入（不再半截）。"""
+    home = make_home(tmp_path, ".claude", ".codex")
+    bad = home / ".codex" / "AGENTS.md"
+    bad.write_text(f"前缀 {BEGIN}\n旧内容\n{END} 后缀\n", encoding="utf-8")
+    rc, out = run_engine("setup", "--target", "both", home=home)
+    assert rc == 1, out
+    assert "阻塞" in out and "标记异常" in out and "独占一行" in out
+    assert not (home / ".claude" / "CLAUDE.md").exists(), "preflight 失败却写入了 claude"
+    assert "前缀" in bad.read_text(encoding="utf-8")
+
+
+def test_preflight_non_utf8_skill_target_zero_write(tmp_path):
+    """目标技能 .md 非 UTF-8：preflight 拦截，多宿主零写入（不再中途 die）。"""
+    home = make_home(tmp_path, ".claude", ".codex")
+    sk = home / ".codex" / "skills" / "zhuoh-ppt-maker"
+    sk.mkdir(parents=True)
+    (sk / "SKILL.md").write_bytes(b"GBK content \xd6\xd0\xce\xc4\n")
+    rc, out = run_engine("setup", "--target", "both", home=home)
+    assert rc == 1, out
+    assert "阻塞" in out and "无法按 UTF-8 解码" in out
+    assert not (home / ".claude" / "CLAUDE.md").exists(), "preflight 失败却写入了 claude"
+    assert not (sk / "references").exists(), "preflight 失败却写入了技能文件"
+
+
+def test_preflight_source_non_utf8_md_zero_write(tmp_path):
+    """仓库源技能 .md 非 UTF-8：preflight 拦截并零写入。"""
+    import shutil
+    victim = tmp_path / "repo"
+    shutil.copytree(REPO, victim, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
+    (victim / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").write_bytes(b"\xd6\xd0\xce\xc4\n")
+    home = make_home(tmp_path, ".claude")
+    rc, out = run_engine("setup", "--target", "claude", home=home, repo=victim)
+    assert rc == 1, out
+    assert "阻塞" in out and "源技能文件" in out
+    assert not (home / ".claude" / "CLAUDE.md").exists(), "preflight 失败却写入了 claude"
+
+
+def test_preflight_skill_file_occupied_by_dir_zero_write(tmp_path):
+    """技能文件路径被目录占用：apply 会崩，preflight 应拦下并零写入。"""
+    home = make_home(tmp_path, ".claude", ".codex")
+    occupied = home / ".codex" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md"
+    occupied.mkdir(parents=True)
+    rc, out = run_engine("setup", "--target", "both", home=home)
+    assert rc == 1, out
+    assert "阻塞" in out and "被目录占用" in out
+    assert not (home / ".claude" / "CLAUDE.md").exists(), "preflight 失败却写入了 claude"
+
+
+def test_preflight_abort_mode_zero_write(tmp_path):
+    """--mode abort 且后一个宿主有无标记内容：也须前置拦截，不得写完前一个宿主。"""
+    home = make_home(tmp_path, ".claude", ".codex")
+    (home / ".codex" / "AGENTS.md").write_text("custom only\n", encoding="utf-8")
+    rc, out = run_engine("setup", "--target", "both", "--mode", "abort", home=home)
+    assert rc == 1, out
+    assert "阻塞" in out and "abort" in out
+    assert not (home / ".claude" / "CLAUDE.md").exists(), "preflight 失败却写入了 claude"
+
+
 def test_preflight_skill_target_is_file(tmp_path):
     """技能目标被普通文件占用：apply 也应可读报错（不再裸 traceback）。"""
     home = make_home(tmp_path, ".claude")

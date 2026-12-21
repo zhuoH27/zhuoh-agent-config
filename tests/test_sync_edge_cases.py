@@ -294,3 +294,47 @@ def test_check_release_missing_git_friendly_hint():
     assert r.returncode == 0, out
     assert "无法运行 git" in out
     assert "Traceback" not in out
+
+
+def test_dry_run_bom_only_labels_strip_not_replace(tmp_path):
+    """内容一致仅带 BOM：dry-run 应报“仅剥离 BOM”，不得误导成“替换受管区块”。"""
+    home = tmp_path / "home dir"
+    home.mkdir()
+    rc, _ = run_engine("setup", "--target", "claude", "--home", str(home))
+    assert rc == 0
+    rules = home / ".claude" / "CLAUDE.md"
+    rules.write_bytes(b"\xef\xbb\xbf" + rules.read_bytes())
+    rc, out = run_engine("setup", "--dry-run", "--target", "claude", "--home", str(home))
+    assert rc == 0, out
+    assert "仅剥离 BOM" in out
+    assert "替换受管区块" not in out
+
+
+def test_append_preserves_mixed_eol_outside_block(tmp_path):
+    """append 不得整体改写：区块外逐字节保留（混合换行文件实测）。"""
+    home = tmp_path / "home dir"
+    rules = home / ".claude" / "CLAUDE.md"
+    rules.parent.mkdir(parents=True)
+    original = b"L1\nL2\r\nL3\n"
+    rules.write_bytes(original)
+    rc, out = run_engine("setup", "--target", "claude", "--home", str(home))
+    assert rc == 0, out
+    got = rules.read_bytes()
+    assert got.startswith(original), "原有内容（含混合换行）应逐字节保留"
+    assert BEGIN.encode() in got
+
+
+def test_replace_block_preserves_mixed_eol_outside_block(tmp_path):
+    """替换受管区块时区块外逐字节保留（混合换行文件实测）。"""
+    home = tmp_path / "home dir"
+    rules = home / ".claude" / "CLAUDE.md"
+    rules.parent.mkdir(parents=True)
+    head = b"H1\nH2\r\n"
+    tail = b"\nT1\nT2\r\n"
+    rules.write_bytes(head + BEGIN.encode() + b"\nold body\n" + END.encode() + tail)
+    rc, out = run_engine("setup", "--target", "claude", "--home", str(home))
+    assert rc == 0, out
+    got = rules.read_bytes()
+    assert got.startswith(head), "区块之前的内容应逐字节保留"
+    assert got.endswith(tail), "区块之后的内容应逐字节保留"
+    assert b"old body" not in got
