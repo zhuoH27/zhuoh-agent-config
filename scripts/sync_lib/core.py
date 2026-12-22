@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "3.10.3"
+VERSION = "3.11.0"
 BEGIN_MARK = "<!-- BEGIN: global-iron-rules -->"
 END_MARK = "<!-- END: global-iron-rules -->"
 TS_RE = re.compile(r"^\d{8}_\d{6}$")
@@ -241,7 +241,9 @@ def resolve_targets(target_arg, mf, home, env=None):
             return ["kimi-code"], "环境变量 -> kimi-code"
         existing = [k for k in known if mf.host_root(k, home).exists()]
         if len(existing) > 1:
-            die(f"检测到多个宿主（{'、'.join(existing)}），无法唯一确定，请用 --target 明确指定。")
+            die(f"检测到多个宿主（{'、'.join(existing)}），无法唯一确定。请用 --target 明确指定："
+                f"{'、'.join(known)} 之一（或 --target all 安装全部宿主）；"
+                f"默认应选当前执行任务的宿主，也可由用户改选其他宿主。")
         if len(existing) == 1:
             k = existing[0]
             label = {"claude": "仅存在 ~/.claude", "codex": "仅存在 ~/.codex",
@@ -250,12 +252,15 @@ def resolve_targets(target_arg, mf, home, env=None):
                 k, f"仅存在 {mf.hosts[k]['root']}"
             )
             return [k], label
-        die("未检测到 ~/.claude、~/.codex、~/.agents、~/.zcode 或 ~/.kimi-code，请用 --target 明确指定（可先创建对应目录）。")
+        # 不在支持列表的宿主（探测不到任何受支持宿主目录）：按约定回退到 ~/.agents/AGENTS.md
+        return ["agents"], "未检测到受支持宿主（不在支持列表）-> 回退 agents（~/.agents/AGENTS.md）"
     if target_arg == "both":
         return ["claude", "codex"], "both"
+    if target_arg == "all":
+        return list(known), f"all（全部宿主：{'、'.join(known)}）"
     if target_arg in known:
         return [target_arg], target_arg
-    die(f"未知 --target: {target_arg}")
+    die(f"未知 --target: {target_arg}（可选：auto、{'、'.join(known)}、both、all）")
 
 
 def skill_dirs(repo, skills_rel="skills"):

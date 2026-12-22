@@ -28,8 +28,14 @@ git rev-parse HEAD   # 记下 commit hash，汇报时附上
 ```bash
 python scripts/agent_sync.py setup --dry-run --target auto
 ```
-- 输出“检测到多个宿主”时，停下问用户选 `claude`、`codex`、`agents`、`zcode`、`kimi-code` 还是 `both`（按报错列出的宿主；`both` 恒为 claude + codex），不要替用户选。
-- 环境变量已唯一指向宿主时按输出继续。
+- 环境变量已唯一指向宿主（`环境变量 -> <宿主>`）或本机只存在一个受支持宿主（`仅存在 ~/.<宿主>`）：这就是「当前执行任务的宿主」，直接按输出继续 dry-run。
+- 输出“检测到多个宿主”：停下，把检测到的宿主列给用户并给出以下选项，等用户选（不得替用户选）：
+  1. **当前执行任务的宿主（默认推荐）**：按本次会话的环境判断；判断不了就问用户当前是哪个宿主；
+  2. **全部宿主**：`--target all`（manifest 里全部受支持宿主一起装）；
+  3. **单独选其他某个宿主**：`claude`、`codex`、`agents`、`zcode`、`kimi-code`（标注本机已存在哪些；`both` 仍可用，恒为 claude + codex）。
+  选定后用对应 `--target` 重跑本条 dry-run 再展示。
+- 未检测到任何受支持宿主（不在支持列表）：引擎按约定回退到 `agents`，规则写 `~/.agents/AGENTS.md`，按输出继续。
+- **当前执行任务的宿主不在支持列表**（例如豆包等）：规则文件统一装到 `~/.agents/AGENTS.md`；技能按该宿主自己的技能加载方式安装——先确认该宿主实际读取的技能目录（如豆包工作区 `.user_skills/`），按其既有形态拷贝或链接，不要套用其他宿主的 `skills/` 路径；确实未知时回退 `~/.agents/skills/` 并在汇报里注明。技能变更前同样先 dry-run 给用户看。
 - 不要跳过 dry-run。
 
 ## 3. 展示计划

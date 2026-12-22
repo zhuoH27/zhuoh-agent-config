@@ -14,8 +14,8 @@
 请阅读并执行 https://github.com/zhuoH27/zhuoh-agent-config 的 BOOTSTRAP.md。
 要求：
 1. 先克隆仓库到本地临时目录，不要直接改我的现有配置。
-2. 运行 python scripts/agent_sync.py setup --dry-run --target auto，把将创建/覆盖的文件、备份清单和规则文件处理方式给我确认。
-3. 我明确批准后，再运行同款 setup（去掉 --dry-run）--target <claude|codex|agents|zcode|kimi-code|both>。
+2. 运行 python scripts/agent_sync.py setup --dry-run --target auto，把将创建/覆盖的文件、备份清单和规则文件处理方式给我确认；若报“检测到多个宿主”，先列出选项（1 当前执行任务的宿主[默认推荐] / 2 全部宿主 --target all / 3 单独某个宿主）让我选后再重跑 dry-run。
+3. 我明确批准后，再运行同款 setup（去掉 --dry-run）--target <claude|codex|agents|zcode|kimi-code|both|all>（当前宿主不在支持列表时规则装 ~/.agents/AGENTS.md，技能按该宿主自己的技能加载方式装）。
 4. 最后运行 python scripts/agent_sync.py doctor --target <...>，把结果贴给我。
 5. 遇到需要我决策的地方停下；被权限或沙箱拒绝时停止汇报，不要换工具或路径绕过；不要删除旧 Skill 或 ~/.zhuoh-agent-backup 里的备份。
 ```
@@ -65,7 +65,7 @@ zhuoh-agent-config/
 有 Python 3.10+ 的 Windows（推荐，全功能）：
 ```powershell
 python scripts/agent_sync.py setup --dry-run --target auto
-python scripts/agent_sync.py setup --target claude    # 或 codex / agents / zcode / kimi-code / both
+python scripts/agent_sync.py setup --target claude    # 或 codex / agents / zcode / kimi-code / both / all
 python scripts/agent_sync.py doctor --target claude
 ```
 无 Python 的 Windows（兜底，纯拷贝）：
@@ -74,10 +74,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 --target cla
 ```
 `-ExecutionPolicy Bypass` 只作用于本次进程，不改系统策略。兜底模式不支持 `--dry-run`、`--verify` 与受管区块合并（规则文件整文件拷贝；默认 `--mode abort` 保护已有文件，显式 `--mode replace` 才覆盖且覆盖前备份），装好后建议补装 Python 并重跑 setup 获得完整保护。
 
-参数：`--target auto|claude|codex|agents|zcode|kimi-code|both`（auto 按环境变量 CLAUDECODE/CLAUDE_CODE_ENTRYPOINT/CODEX_THREAD_ID/KIMI_CODE_SESSION_ID 优先，其次目录探测，多宿主并存报错；both = claude + codex）；`--mode append|replace|abort`（规则文件合并方式，默认 append；无 Python 兜底默认 abort，仅支持 replace/abort）；`--skill-mode copy|link`（Skill 安装方式，默认读取 `manifest.json`）；`--home 目录`（测试沙盒用）；`AGENT_CONFIG_TS` 环境变量固定备份时间戳（测试用）。
+参数：`--target auto|claude|codex|agents|zcode|kimi-code|both|all`（auto 按环境变量 CLAUDECODE/CLAUDE_CODE_ENTRYPOINT/CODEX_THREAD_ID/KIMI_CODE_SESSION_ID 优先，其次目录探测；探测不到任何受支持宿主时按“不在支持列表的宿主”回退到 `agents`，规则写 `~/.agents/AGENTS.md`；多宿主并存报错并提示选项；`both` = claude + codex；`all` = manifest 全部宿主）；`--mode append|replace|abort`（规则文件合并方式，默认 append；无 Python 兜底默认 abort，仅支持 replace/abort）；`--skill-mode copy|link`（Skill 安装方式，默认读取 `manifest.json`）；`--home 目录`（测试沙盒用）；`AGENT_CONFIG_TS` 环境变量固定备份时间戳（测试用）。
 
 ## 宿主与拓扑
 受管宿主：Claude Code（规则 `~/.claude/CLAUDE.md`）、Codex CLI（规则 `~/.codex/AGENTS.md`，含 `prompts/`）、`~/.agents/AGENTS.md`、ZCode CLI（规则 `~/.zcode/AGENTS.md`）、Kimi Code（规则 `~/.kimi-code/AGENTS.md`），技能均装到各宿主 `skills/` 下。
+
+不在支持列表的宿主（如豆包等）：规则文件统一放 `~/.agents/AGENTS.md`；技能按该宿主自己的技能加载方式安装（由安装 agent 按其实际读取的技能目录处理，不用其他宿主的 `skills/` 路径）。多宿主并存时，安装 agent 应给用户列选项：当前执行任务的宿主（默认推荐）、`--target all`（全部宿主）、或单独某个宿主。
 
 两种可用拓扑：
 - **单级（引擎 `--skill-mode link`）**：宿主 `skills/` 直连仓库源，要求固定路径克隆长期存在（临时克隆被清理会悬空）。
@@ -135,7 +137,7 @@ tag 与 push 必须使用同一个版本号；建议 commit 与 tag 一并推送
 MIT，见 `LICENSE`。
 
 ## 常见问题
-- **`--target auto` 报“检测到多个宿主”**：按报错列出的宿主用 `--target claude`、`--target codex`、`--target agents`、`--target zcode`、`--target kimi-code` 或 `--target both` 明确指定。环境变量已唯一指向宿主时优先按环境变量判定。
+- **`--target auto` 报“检测到多个宿主”**：不要自行决定，按报错列出的宿主让用户选——当前执行任务的宿主（默认推荐）、全部宿主（`--target all`）、或单独一个宿主的 `--target <宿主>`（`claude`、`codex`、`agents`、`zcode`、`kimi-code`；`both` 恒为 claude + codex）。环境变量已唯一指向宿主时优先按环境变量判定。探测不到任何受支持宿主时引擎自动回退到 `agents`（`~/.agents/AGENTS.md`）。
 - **写入 `~/.claude` 被权限拒绝**：停止，由用户自己在终端运行安装器，把输出贴回会话。
 - **报“无法按 UTF-8 解码”**：目标文件是 GBK/UTF-16 等编码，先转成 UTF-8 再运行。
 - **新会话看不到 Skill**：确认 `SKILL.md` 第一行是 `---`、`name` 与目录名一致、`description` 是单行；然后重启宿主会话。

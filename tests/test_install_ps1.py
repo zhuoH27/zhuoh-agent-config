@@ -343,6 +343,30 @@ def test_fallback_auto_kimi_code_host(tmp_path):
     assert (home / ".kimi-code" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").exists()
 
 
+def test_fallback_auto_no_hosts_fallbacks_agents(tmp_path):
+    """兜底 auto 探测不到任何受支持宿主：按约定回退到 ~/.agents/AGENTS.md。"""
+    home = make_home(tmp_path)
+    rc, out = run_fallback("--target", "auto", "--home", str(home), home=home)
+    assert BANNER in out
+    assert rc == 0, out
+    assert "回退" in out and "~/.agents/AGENTS.md" in out
+    rules = home / ".agents" / "AGENTS.md"
+    assert "全局核心铁律" in rules.read_text(encoding="utf-8")
+    assert (home / ".agents" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").exists()
+
+
+def test_fallback_target_all(tmp_path):
+    """兜底 --target all：manifest 全部宿主一起安装。"""
+    home = make_home(tmp_path)
+    rc, out = run_fallback("--target", "all", "--home", str(home), home=home)
+    assert BANNER in out
+    assert rc == 0, out
+    for key in ("claude", "codex", "agents", "zcode", "kimi-code"):
+        rp = home / ("." + key) / ("CLAUDE.md" if key == "claude" else "AGENTS.md")
+        assert rp.exists(), key
+        assert "全局核心铁律" in rp.read_text(encoding="utf-8"), key
+
+
 def test_fallback_zcode_claude_conflict(tmp_path):
     """auto 检测到 ~/.zcode 与 ~/.claude 并存：报错且不落任何文件。"""
     home = make_home(tmp_path)

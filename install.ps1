@@ -2,11 +2,11 @@
 # 核心逻辑在 scripts/agent_sync.py 与 scripts/sync_lib/（Python 3 标准库）；本文件以 UTF-8 BOM + CRLF 保存（.gitattributes）。
 # 有 Python：透传参数（--verify 映射为 doctor）。
 # 无 Python：裸机兜底，纯拷贝规则/skills/prompts 到宿主（默认 abort 保护已有文件；--mode replace 显式覆盖，覆盖前分层备份；不删额外文件）。
-# 兼容参数：[--dry-run|--apply|--verify] --target auto|claude|codex|agents|zcode|kimi-code|both
+# 兼容参数：[--dry-run|--apply|--verify] --target auto|claude|codex|agents|zcode|kimi-code|both|all
 #           --mode append|replace|abort --home 目录 --version
 # 安全边界：无网络访问；不执行任意代码；备份统一存 ~/.zhuoh-agent-backup/<TS>/<host>/...。
 
-$VERSION = '3.10.3'
+$VERSION = '3.11.0'
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {}
 
@@ -264,6 +264,7 @@ function Copy-Host([string]$key) {
 $hostNames = @($manifest.hosts.PSObject.Properties.Name)
 switch ($target) {
     'both' { $hosts = @('claude', 'codex') }
+    'all' { $hosts = @($hostNames) }
     'auto' {
         if ($env:CLAUDECODE -or $env:CLAUDE_CODE_ENTRYPOINT) {
             $hosts = @('claude')
@@ -277,9 +278,13 @@ switch ($target) {
                 $r = Resolve-HostRoot ([string]$manifest.hosts.$h.root)
                 if ($r -and (Test-Path -LiteralPath $r)) { $found += $h }
             }
-            if ($found.Count -gt 1) { Write-Fail ('检测到多个宿主（{0}），请用 --target 明确指定。' -f ($found -join '、')) }
-            if ($found.Count -eq 0) { Write-Fail '未检测到 ~/.claude、~/.codex、~/.agents、~/.zcode 或 ~/.kimi-code，请用 --target 明确指定。' }
-            $hosts = $found
+            if ($found.Count -gt 1) { Write-Fail ('检测到多个宿主（{0}），无法唯一确定。请用 --target 明确指定：{1} 之一（或 --target all 安装全部宿主）；默认应选当前执行任务的宿主，也可由用户改选其他宿主。' -f ($found -join '、'), ($hostNames -join '、')) }
+            if ($found.Count -eq 0) {
+                Write-Output '未检测到受支持宿主（不在支持列表）：按约定回退到 agents（~/.agents/AGENTS.md）'
+                $hosts = @('agents')
+            } else {
+                $hosts = $found
+            }
         }
     }
     default {

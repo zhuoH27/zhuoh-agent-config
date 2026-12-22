@@ -165,6 +165,19 @@ def test_target_both(tmp_path):
     assert rules_path(home, "codex").exists()
 
 
+def test_target_all(tmp_path):
+    """--target all：manifest 全部宿主一起安装，规则与技能逐宿主落盘。"""
+    home = make_home(tmp_path)
+    rc, out = run_engine("setup", "--target", "all", "--home", str(home))
+    assert rc == 0, out
+    assert "全部宿主" in out
+    for key in ("claude", "codex", "agents", "zcode", "kimi-code"):
+        p = rules_path(home, key)
+        assert p.exists(), key
+        assert norm(read(p)) == expected_rules(), key
+        assert (home / ("." + key) / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").exists(), key
+
+
 def test_target_zcode(tmp_path):
     """zcode 宿主受管：规则落 ~/.zcode/AGENTS.md，技能落 ~/.zcode/skills。"""
     home = make_home(tmp_path)
@@ -283,11 +296,16 @@ def test_auto_multi_hosts_message(tmp_path):
     assert "检测到多个宿主" in out
 
 
-def test_auto_no_hosts_error(tmp_path):
+def test_auto_no_hosts_fallbacks_agents(tmp_path):
+    """不在支持列表的宿主（探测不到任何受支持宿主）：回退到 ~/.agents/AGENTS.md。"""
     home = make_home(tmp_path)
     rc, out = run_engine("setup", "--target", "auto", "--home", str(home))
-    assert rc != 0
-    assert "未检测到 ~/.claude、~/.codex、~/.agents、~/.zcode 或 ~/.kimi-code" in out
+    assert rc == 0, out
+    assert "回退" in out and "~/.agents/AGENTS.md" in out
+    p = home / ".agents" / "AGENTS.md"
+    assert p.exists()
+    assert norm(read(p)) == expected_rules()
+    assert (home / ".agents" / "skills" / "zhuoh-idea-evaluation" / "SKILL.md").exists()
 
 
 def test_auto_three_hosts_message(tmp_path):
