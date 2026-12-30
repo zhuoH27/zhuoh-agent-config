@@ -10,6 +10,7 @@ agent 配置源：一处维护全局指令、skills 与配套工具的项目地�
 | [`INSTALL.md`](INSTALL.md) | 配置安装协议：agent 读到本仓库后按此执行 |
 | [`SKILLS.md`](SKILLS.md) | skills 项目地址目录（含安装 / 校验 / 更新） |
 | [`TOOLS.md`](TOOLS.md) | 配套工具项目地址目录（含安装 / 校验 / 更新） |
+| `tests/` | 全局指令编号/锚点与规则边界一致性测试（pytest） |
 
 ## 使用方法
 
