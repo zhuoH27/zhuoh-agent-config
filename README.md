@@ -11,17 +11,17 @@ agent 配置源：一处维护全局指令、skills 与配套工具的项目地�
 | [`SKILLS.md`](SKILLS.md) | skills 项目地址目录（含安装 / 校验 / 更新） |
 | [`TOOLS.md`](TOOLS.md) | 配套工具项目地址目录（含安装 / 校验 / 更新） |
 | `scripts/` | 更新检查脚本（`update-check.ps1` / `update-check.sh`），宿主 hook 或自检调用 |
-| `tests/` | 全局指令编号/锚点与规则边界一致性测试（pytest） |
+| [`tests/`](tests/) | 全局指令一致性与更新检查脚本行为测试（pytest） |
 
 ## 使用方法
 
 让 agent 读取本仓库（或直接指向 [`INSTALL.md`](INSTALL.md)），协议会自动：
 
-1. 将 `AGENTS.md` 全文写入宿主全局指令文件（Kimi Code / Claude Code / Codex 等）；
+1. 将 `AGENTS.md` 的 `global-iron-rules` 标记对写入宿主全局指令文件（只替换/追加标记对，保留标记外的宿主自定义内容；Kimi Code / Claude Code / Codex 等）；
 2. 按 `SKILLS.md` 安装 skills；
 3. 按 `TOOLS.md` 安装配套工具；
 4. 校验并汇报安装结果；
-5. 安装更新检查（更新检查脚本 + 宿主 hook），此后发现新版会提示用户更新。
+5. 安装更新检查（更新检查脚本 + 宿主 hook），此后发现 `AGENTS.md` / zhuoh-skills 有新版会提示更新；配套工具不纳入自动检查，按 [`TOOLS.md`](TOOLS.md) 手动更新。
 
 ## 维护
 
@@ -32,3 +32,7 @@ agent 配置源：一处维护全局指令、skills 与配套工具的项目地�
 
 - skills 来源：[zhuoh-skills](https://github.com/zhuoH27/zhuoh-skills)
 - 配套工具：[trycua/cua](https://github.com/trycua/cua)（cua driver）
+
+## 许可
+
+MIT，见 [`LICENSE`](LICENSE)。
