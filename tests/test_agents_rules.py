@@ -52,3 +52,12 @@ def test_rule_11_core_semantics_present():
     r11 = block(10)
     for token in ("极简总结", "一无所知", "HTML", "豁免"):
         assert token in r11
+
+
+def test_update_selfcheck_section_present():
+    sec_start = TEXT.index("## 配置更新自检")
+    assert sec_start > TEXT.index("## 代码与前端工程规范")
+    assert sec_start < TEXT.index("<!-- END: global-iron-rules -->")
+    sec = TEXT[sec_start:]
+    for token in ("update-check", "24 小时节流", "manifest", "跳过"):
+        assert token in sec

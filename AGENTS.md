@@ -53,4 +53,9 @@
 3. **前端样式**：先检查项目已有样式体系并沿用；无既有体系时，有构建链的现代 Web 应用优先 Tailwind CSS【偏好】，简单静态页/单文件离线 HTML 优先原生语义化内联 `<style>`（不强依赖外网 CDN）。
 4. **界面提示克制**：用布局、留白与视觉层级传达结构，减少辅助标签与装饰性徽标；常规可撤销操作不加确认弹窗，仅在有歧义或不可逆（删除、覆盖、外发等）时提示或二次确认。
 5. **版本号与时间戳**：版本号沿用项目既有体系；工具链自动维护的版本号不手改。产物/备份时间戳统一 `YYYYMMDD_HHMMSS`（本地时间），必须由命令实时生成（`date +%Y%m%d_%H%M%S` / `Get-Date -Format "yyyyMMdd_HHmmss"` / `datetime.now().strftime("%Y%m%d_%H%M%S")`），严禁凭记忆编造；备份重名按 iron:recoverable 用 `_2`/`_3`，非备份产物同秒碰撞用 `-01`/`-02`。
+## 配置更新自检
+- 本配置附带更新检查脚本（`~/.zhuoh/bin/update-check.ps1` / `update-check.sh`）：宿主已登记 SessionStart hook 时自动运行；未装 hook 的宿主由 agent 在会话开始后运行一次（脚本自带 24 小时节流，重复运行无开销）。
+- 脚本报告有更新时，告知用户：配置有更新（AGENTS.md / zhuoh 系列 skills），回复“更新”即可安装。用户确认后按 zhuoh-agent-config《更新协议》执行：备份 → 重装 → 记录 manifest → 校验汇报。
+- 检查失败、离线或超时一律跳过，不影响会话。
+
 <!-- END: global-iron-rules -->
