@@ -4,8 +4,8 @@
 # 24 小时节流仅在检查成功后写入标记；失败/离线不写，下次会话自动重试。
 # 耗时上限：HTTP 每路 5 秒 ×2、git 网络操作 10 秒，配合 hook timeout=30。
 # 可覆盖环境变量（测试/受限网络）：ZHUOH_HOME、ZHUOH_REMOTE_BASE（http(s) 基址或本地目录）、
-# ZHUOH_MIRROR_PREFIX（http(s) 回退镜像前缀，默认 https://gh-proxy.com/，设为 none 或空禁用）、
-# ZHUOH_SKILLS_GIT（zhuoh-skills 仓库地址）。
+# ZHUOH_MIRROR_PREFIX（http(s) 回退镜像前缀，默认禁用；设置后启用，覆盖 AGENTS.md 比对与 zhuoh-skills git 两路，
+# 仅直连失败后回退，none 或空=禁用）、ZHUOH_SKILLS_GIT（zhuoh-skills 仓库地址）。
 # 注意：本文件必须以 UTF-8 BOM 开头（Windows PowerShell 5.1 对无 BOM 文件按 ANSI 解析会崩溃）。
 $ErrorActionPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -17,20 +17,25 @@ $marker = Join-Path $zhDir 'last-check.txt'
 $manifestPath = Join-Path $zhDir 'manifest.json'
 $remoteBase = if ($env:ZHUOH_REMOTE_BASE) { $env:ZHUOH_REMOTE_BASE } else { 'https://raw.githubusercontent.com/zhuoH27/zhuoh-agent-config/main' }
 $remoteBase = $remoteBase.TrimEnd('/')
-# 未设=默认镜像；显式空或 none=禁用（区分 $null，见 INSTALL.md 环境变量说明）
+# 镜像默认禁用；显式设置 http(s) 前缀（如 https://gh-proxy.com/）才启用，none 或空=禁用
 $mirrorPrefix = [Environment]::GetEnvironmentVariable('ZHUOH_MIRROR_PREFIX')
-if ($null -eq $mirrorPrefix) { $mirrorPrefix = 'https://gh-proxy.com/' }
 if (-not $mirrorPrefix -or $mirrorPrefix -eq 'none') { $mirrorPrefix = '' }
 elseif (-not $mirrorPrefix.EndsWith('/')) { $mirrorPrefix = $mirrorPrefix + '/' }
 $skillsGit = if ($env:ZHUOH_SKILLS_GIT) { $env:ZHUOH_SKILLS_GIT } else { 'https://github.com/zhuoH27/zhuoh-skills' }
 
 # ---- 24h 节流（仅在上次检查成功后生效）----
+# exit 放在 try/catch 之外；读写用 IO.File 单次调用，规避 Get-Content/Set-Content 的编码与换行差异
+$throttled = $false
 if (Test-Path $marker) {
-    $last = (Get-Content $marker -TotalCount 1 -Encoding Ascii)
     try {
-        if (((Get-Date) - [datetime]::ParseExact($last, 'yyyyMMdd_HHmmss', [Globalization.CultureInfo]::InvariantCulture)).TotalHours -lt 24) { exit 0 }
+        $last = [IO.File]::ReadAllText($marker).Trim()
+        if ($last) {
+            $ts = [datetime]::ParseExact($last, 'yyyyMMdd_HHmmss', [Globalization.CultureInfo]::InvariantCulture)
+            if (((Get-Date) - $ts).TotalHours -lt 24) { $throttled = $true }
+        }
     } catch {}
 }
+if ($throttled) { exit 0 }
 
 function Get-IronSection([string]$text) {
     if (-not $text) { return $null }
@@ -66,21 +71,38 @@ function Get-AgentsText([string]$base) {
     return $null
 }
 
+function Get-SectionVersion([string]$s) {
+    if ($s -match 'global-iron-rules version: ([0-9][0-9.]*)') { return $Matches[1] }
+    return ''
+}
+
 function Get-LsRemoteSha([string]$repo) {
-    # git ls-remote 限 10 秒，防止网络黑洞拖死 hook
-    $outFile = [IO.Path]::GetTempFileName()
-    $errFile = [IO.Path]::GetTempFileName()
-    $ls = ''
-    try {
-        $proc = Start-Process -FilePath 'git' -ArgumentList @('ls-remote', $repo, 'HEAD') -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
-        if ($proc.WaitForExit(10000)) {
-            $ls = [IO.File]::ReadAllText($outFile).Trim()
-        } else {
-            try { $proc.Kill() } catch {}
-        }
-    } catch {}
-    finally { Remove-Item $outFile, $errFile -ErrorAction SilentlyContinue }
-    if ($ls) { return (($ls -split "`n")[0] -split "`t")[0].Trim() }
+    # git ls-remote 每路限 10 秒，防止网络黑洞拖死 hook；直连失败且启用镜像时回退镜像地址。
+    # 用 Process API + ReadToEndAsync 直读管道：Start-Process 的文件重定向在 Unix 上靠异步拷贝落盘，
+    # WaitForExit 后立即读文件可能读到空（高负载跑床实测触发），直读管道无此竞态。
+    $targets = @($repo)
+    if ($mirrorPrefix -and $repo -match '^https?://') { $targets += "$mirrorPrefix$repo" }
+    foreach ($t in $targets) {
+        $ls = ''
+        try {
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = 'git'
+            $psi.Arguments = 'ls-remote "' + $t + '" HEAD'
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $psi.CreateNoWindow = $true
+            $proc = [System.Diagnostics.Process]::Start($psi)
+            $outTask = $proc.StandardOutput.ReadToEndAsync()
+            $null = $proc.StandardError.ReadToEndAsync()
+            if ($proc.WaitForExit(10000)) {
+                $ls = $outTask.Result.Trim()
+            } else {
+                try { $proc.Kill() } catch {}
+            }
+        } catch {}
+        if ($ls) { return (($ls -split "`n")[0] -split "`t")[0].Trim() }
+    }
     return ''
 }
 
@@ -105,7 +127,13 @@ if ($remoteText) {
             $localSec = Get-IronSection ([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8))
             if (-not $localSec) { continue }
             if ((Normalize $localSec) -ne (Normalize $remoteSec)) {
-                $updates += "AGENTS.md（$(Split-Path (Split-Path $f -Parent) -Leaf)）"
+                $name = "AGENTS.md（$(Split-Path (Split-Path $f -Parent) -Leaf)）"
+                $lv = Get-SectionVersion $localSec
+                $rv = Get-SectionVersion $remoteSec
+                if ($lv -and $rv -and $lv -ne $rv) {
+                    $name = "AGENTS.md（$(Split-Path (Split-Path $f -Parent) -Leaf), ${lv} → ${rv}）"
+                }
+                $updates += $name
             }
         }
     }
@@ -137,13 +165,15 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
 
 # ---- 输出 ----
 if ($updates.Count -gt 0) {
-    $msg = 'zhuoh 配置检测到更新：' + ($updates -join '、') + '。请告知用户：配置有更新，回复“更新”即可安装（用户确认后备份，按全局指令「配置更新自检」执行）。'
+    $msg = 'zhuoh 配置检测到更新：' + ($updates -join '、') + '。请告知用户：配置有更新，回复“更新”即可安装（用户确认后备份，按全局指令「配置更新自检」执行；变更内容见 zhuoh-agent-config 仓库 CHANGELOG.md）。'
     @{ hookSpecificOutput = @{ additionalContext = $msg } } | ConvertTo-Json -Compress
 }
 
 # ---- 检查成功后才写节流标记 ----
 if ($ok) {
-    New-Item -ItemType Directory -Force -Path $zhDir | Out-Null
-    (Get-Date).ToString('yyyyMMdd_HHmmss', [Globalization.CultureInfo]::InvariantCulture) | Set-Content -Encoding Ascii $marker
+    try {
+        New-Item -ItemType Directory -Force -Path $zhDir | Out-Null
+        [IO.File]::WriteAllText($marker, (Get-Date).ToString('yyyyMMdd_HHmmss', [Globalization.CultureInfo]::InvariantCulture), (New-Object System.Text.UTF8Encoding($false)))
+    } catch {}
 }
 exit 0

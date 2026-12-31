@@ -30,7 +30,7 @@
    | Claude Code | 备份 `~/.claude/settings.json` 后在其 `hooks.SessionStart` 下登记 command handler（`type: "command"` + `command`；结构为事件 → matcher 组 → handler，matcher 可省略；已存在则跳过） |
    | 其他 / 不明 | 不必装 hook（`AGENTS.md` 内置自检指令已覆盖），不必询问用户 |
 
-   - Kimi Code hook 模块模板（`command` 换成实际脚本调用命令，Windows 跑 `.ps1`、macOS/Linux 跑 `.sh`；`timeout = 30` 的依据：两路 HTTP 各 5 秒上限 + git 网络操作 10 秒上限）：
+   - Kimi Code hook 模块模板（`command` 换成实际脚本调用命令，Windows 跑 `.ps1`、macOS/Linux 跑 `.sh`；`timeout = 30` 的依据：两路 HTTP 各 5 秒上限 + git 网络操作 10 秒上限，10 秒上限在无 GNU `timeout` 的平台由脚本内置看门狗保证）：
 
      ```toml
      # >>> zhuoh-agent-config hooks (managed) >>>
@@ -43,9 +43,9 @@
 
    - **幂等与迁移**：config.toml 已含上述成对标记块（含旧代装配）时，备份后按标记**整块替换**为新模板并汇报替换结果；无标记块但已有同 `command` 的 `[[hooks]]` 条目则跳过；都没有则把模板追加到文末。
    - hook 输出协议：脚本仅在检测到更新时向 stdout 打印一行 JSON（`hookSpecificOutput.additionalContext`，Kimi Code 与 Claude Code 的 SessionStart 均按此把文本注入模型上下文）；其余情况静默退出 0。脚本自带 24 小时节流（**仅检查成功后写入节流标记**，失败、离线、超时一律不写，下次会话自动重试），且 fail-open（任何失败放行，不阻塞会话）。
-   - 同时把 zhuoh-skills 安装时的 HEAD SHA 与实时时间戳记入 `~/.zhuoh/manifest.json`（格式见 [`SKILLS.md`](SKILLS.md)），**写后读回校验**：`sha` 非空且为十六进制、`synced_at` 形如 `YYYYMMDD_HHMMSS`；不合格按安装失败汇报，并给出实际写入内容。
+   - 同时把 zhuoh-skills 与 zhuoh-agent-config 安装时的 HEAD SHA、配置版本号（`AGENTS.md` 标记对内 `global-iron-rules version`）与实时时间戳记入 `~/.zhuoh/manifest.json`（格式见 [`SKILLS.md`](SKILLS.md)），**写后读回校验**：`sha` 非空且为十六进制、`version` 形如 `X.Y.Z`、`synced_at` 形如 `YYYYMMDD_HHMMSS`；不合格按安装失败汇报，并给出实际写入内容。
    - 校验：手动运行脚本一次——应静默退出 0 或打印一行合法 JSON，无其他输出。
-   - 环境变量（可选，测试 / 受限网络用）：`ZHUOH_HOME` 覆盖用户主目录；`ZHUOH_REMOTE_BASE` 覆盖 AGENTS.md 来源（http(s) 基址或本地目录，默认 GitHub raw 基址）；`ZHUOH_MIRROR_PREFIX` 回退镜像前缀（默认 `https://gh-proxy.com/`，仅直连失败后回退，设为空或 `none` 禁用；Windows 上空环境变量不可持久化，禁用请用 `none`。镜像内容只参与比对、不注入会话——镜像方理论上可压制或谎报更新提示，但不影响安装内容与来源）；`ZHUOH_SKILLS_GIT` 覆盖 zhuoh-skills 仓库地址。
+   - 环境变量（可选，测试 / 受限网络用）：`ZHUOH_HOME` 覆盖用户主目录；`ZHUOH_REMOTE_BASE` 覆盖 AGENTS.md 来源（http(s) 基址或本地目录，默认 GitHub raw 基址）；`ZHUOH_MIRROR_PREFIX` 回退镜像前缀（**默认禁用**，隐私与信任由用户自行权衡；设置 http(s) 前缀如 `https://gh-proxy.com/` 后启用，覆盖 AGENTS.md 比对与 zhuoh-skills git 两路，仅直连失败后回退，设为 `none` 或空保持禁用。镜像内容只参与比对、不注入会话——镜像方理论上可压制或谎报更新提示，但不影响安装内容与来源）；`ZHUOH_SKILLS_GIT` 覆盖 zhuoh-skills 仓库地址。
 
 ## 更新协议
 
@@ -53,5 +53,5 @@
 
 1. **备份**：按铁律 2 备份将被替换的内容（宿主全局指令文件、各 skill 目录、`~/.zhuoh/bin/` 下将被替换的脚本、`~/.zhuoh/manifest.json`）。
 2. **重装**：按上文第 1–3 步与第 5 步重新安装（全局指令按标记对内替换、标记外不动；skills 逐个替换；`scripts/` 脚本刷新至 `~/.zhuoh/bin/`，hook 模块按标记整块替换迁移；内容一致则跳过）。
-3. **记录**：把 zhuoh-skills 当前 HEAD SHA 与实时时间戳写入 `~/.zhuoh/manifest.json`，并按上文读回校验。
-4. **校验与汇报**：按上文第 4 步执行。
+3. **记录**：把 zhuoh-skills 与 zhuoh-agent-config 当前 HEAD SHA、配置版本号与实时时间戳写入 `~/.zhuoh/manifest.json`，并按上文读回校验。
+4. **校验与汇报**：按上文第 4 步执行；汇报注明本次安装的配置版本号，变更内容见 [`CHANGELOG.md`](CHANGELOG.md)。

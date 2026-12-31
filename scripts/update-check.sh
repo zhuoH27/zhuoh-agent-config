@@ -3,10 +3,10 @@
 # 输出协议：仅检测到更新时向 stdout 打印一行 JSON（hookSpecificOutput.additionalContext），
 # 其余情况静默退出 0。任何失败 fail-open（退出 0），不阻塞会话。
 # 24 小时节流仅在检查成功后写入标记；失败/离线不写，下次会话自动重试。
-# 耗时上限：HTTP 每路 5 秒 ×2、git 网络操作 10 秒（有 timeout 命令时），配合 hook timeout=30。
+# 耗时上限：HTTP 每路 5 秒 ×2、git 网络操作 10 秒（无 GNU timeout 的平台用内置看门狗），配合 hook timeout=30。
 # 可覆盖环境变量（测试/受限网络）：ZHUOH_HOME、ZHUOH_REMOTE_BASE（http(s) 基址或本地目录）、
-# ZHUOH_MIRROR_PREFIX（http(s) 回退镜像前缀，默认 https://gh-proxy.com/，设为空或 none 禁用）、
-# ZHUOH_SKILLS_GIT（zhuoh-skills 仓库地址）。
+# ZHUOH_MIRROR_PREFIX（http(s) 回退镜像前缀，默认禁用；设置后启用，覆盖 AGENTS.md 比对与 zhuoh-skills git 两路，
+# 仅直连失败后回退，none 或空=禁用）、ZHUOH_SKILLS_GIT（zhuoh-skills 仓库地址）。
 set -u
 
 ZH_HOME="${ZHUOH_HOME:-$HOME}"
@@ -14,7 +14,7 @@ ZH_DIR="$ZH_HOME/.zhuoh"
 MARKER="$ZH_DIR/last-check.txt"
 MANIFEST="$ZH_DIR/manifest.json"
 REMOTE_BASE="${ZHUOH_REMOTE_BASE:-https://raw.githubusercontent.com/zhuoH27/zhuoh-agent-config/main}"
-MIRROR_PREFIX="${ZHUOH_MIRROR_PREFIX-https://gh-proxy.com/}"
+MIRROR_PREFIX="${ZHUOH_MIRROR_PREFIX-}"  # 默认禁用；设置 http(s) 前缀（如 https://gh-proxy.com/）才启用
 SKILLS_GIT="${ZHUOH_SKILLS_GIT:-https://github.com/zhuoH27/zhuoh-skills}"
 
 REMOTE_BASE="${REMOTE_BASE%/}"
@@ -33,6 +33,23 @@ parse_ts() {
   else
     date -d "${s:0:8} ${s:9:2}:${s:11:2}:${s:13:2}" +%s 2>/dev/null
   fi
+}
+
+run_with_timeout() { # $1=秒数，其余为命令；无 GNU timeout 时用后台看门狗兜底
+  local secs="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$secs" "$@"
+    return $?
+  fi
+  "$@" &
+  local pid=$!
+  ( sleep "$secs"; kill "$pid" 2>/dev/null ) &
+  local wd=$!
+  wait "$pid" 2>/dev/null
+  local rc=$?
+  kill "$wd" 2>/dev/null
+  wait "$wd" 2>/dev/null
+  return $rc
 }
 
 # ---- 24h 节流（仅在上次检查成功后生效）----
@@ -56,6 +73,10 @@ section() {
 
 json_escape() {
   sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\037'
+}
+
+ver_of() { # 取标记对内 "global-iron-rules version: X.Y.Z" 的版本号
+  printf '%s' "$1" | sed -n 's/.*global-iron-rules version: \([0-9][0-9.]*\).*/\1/p' | head -n1
 }
 
 updates=""
@@ -87,7 +108,12 @@ if [ -n "$remote" ]; then
       local_sec=$(section < "$f" | norm)
       [ -n "$local_sec" ] || continue
       if [ "$local_sec" != "$remote_sec" ]; then
-        add "AGENTS.md（$(basename "$(dirname "$f")")）"
+        lv=$(ver_of "$local_sec"); rv=$(ver_of "$remote_sec")
+        if [ -n "$lv" ] && [ -n "$rv" ] && [ "$lv" != "$rv" ]; then
+          add "AGENTS.md（$(basename "$(dirname "$f")"), ${lv} → ${rv}）"
+        else
+          add "AGENTS.md（$(basename "$(dirname "$f")")）"
+        fi
       fi
     done
   fi
@@ -98,10 +124,11 @@ fi
 # ---- 检查 2：zhuoh-skills（git ls-remote HEAD vs manifest 记录的安装 SHA）----
 if command -v git >/dev/null 2>&1; then
   export GIT_TERMINAL_PROMPT=0
-  if command -v timeout >/dev/null 2>&1; then
-    remote_sha=$(timeout 10 git ls-remote "$SKILLS_GIT" HEAD 2>/dev/null | cut -f1 || true)
-  else
-    remote_sha=$(git ls-remote "$SKILLS_GIT" HEAD 2>/dev/null | cut -f1 || true)
+  remote_sha=$(run_with_timeout 10 git ls-remote "$SKILLS_GIT" HEAD 2>/dev/null | cut -f1 || true)
+  if [ -z "$remote_sha" ] && [ -n "$MIRROR_PREFIX" ]; then
+    case "$SKILLS_GIT" in
+      http://*|https://*) remote_sha=$(run_with_timeout 10 git ls-remote "${MIRROR_PREFIX}${SKILLS_GIT}" HEAD 2>/dev/null | cut -f1 || true) ;;
+    esac
   fi
   if [ -n "$remote_sha" ]; then
     installed=""
@@ -122,7 +149,7 @@ fi
 # ---- 输出 ----
 if [ -n "$updates" ]; then
   # shellcheck disable=SC1111  # 消息中的中文引号“”为有意排版
-  msg="zhuoh 配置检测到更新：${updates}。请告知用户：配置有更新，回复“更新”即可安装（用户确认后备份，按全局指令「配置更新自检」执行）。"
+  msg="zhuoh 配置检测到更新：${updates}。请告知用户：配置有更新，回复“更新”即可安装（用户确认后备份，按全局指令「配置更新自检」执行；变更内容见 zhuoh-agent-config 仓库 CHANGELOG.md）。"
   printf '{"hookSpecificOutput":{"additionalContext":"%s"}}\n' "$(printf '%s' "$msg" | json_escape)"
 fi
 

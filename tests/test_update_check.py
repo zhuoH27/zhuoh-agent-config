@@ -1,13 +1,18 @@
 # -*- coding: utf-8 -*-
-"""update-check 脚本行为测试：sh 与 ps1 语义一致（空白差异、实质差异、节流、失败重试、manifest、输出协议）。
+"""update-check 脚本行为测试：sh 与 ps1 语义一致（空白差异、实质差异、节流、失败重试、manifest、输出协议、
+镜像回退、节流过期、版本过渡提示）。
 
-脚本通过环境变量注入 fixture（ZHUOH_HOME / ZHUOH_REMOTE_BASE / ZHUOH_SKILLS_GIT），
-不打网络、不动真实用户目录。
+脚本通过环境变量注入 fixture（ZHUOH_HOME / ZHUOH_REMOTE_BASE / ZHUOH_SKILLS_GIT / ZHUOH_MIRROR_PREFIX），
+不打网络、不动真实用户目录；镜像回退用本地 HTTP 服务（含伪 git smart-HTTP 响应）验证。
 """
+import contextlib
+import http.server
 import json
 import os
 import shutil
 import subprocess
+import threading
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -110,8 +115,11 @@ def run_script(runner, home, remote_base, tmp_path, skills_git, mirror=""):
         "ZHUOH_HOME": posix(home),
         "ZHUOH_REMOTE_BASE": posix(remote_base),
         "ZHUOH_SKILLS_GIT": posix(skills_git),
-        "ZHUOH_MIRROR_PREFIX": mirror,
     })
+    if mirror is not None:  # None = 不设该环境变量（验证默认禁用语义）
+        env["ZHUOH_MIRROR_PREFIX"] = mirror
+    else:
+        env.pop("ZHUOH_MIRROR_PREFIX", None)
     if runner == "sh":
         cmd = [find_bash(), posix(SH)]
     elif runner == "pwsh":
@@ -276,3 +284,117 @@ def test_manifest_pretty_printed_sha_found(runner, tmp_path):
     p = run_script(runner, home, remote, tmp_path, repo)
     assert p.returncode == 0, p.stderr
     assert out_text(p) == ""
+
+
+# ---- 本地 HTTP 镜像 fixture（验证镜像回退；含伪 git smart-HTTP 响应）----
+
+def _pkt(s: bytes) -> bytes:
+    return ("%04x" % (len(s) + 4)).encode() + s
+
+
+class _MirrorHandler(http.server.BaseHTTPRequestHandler):
+    agents_body = b""
+    git_sha = ""
+
+    def do_GET(self):
+        if "info/refs" in self.path:
+            sha = type(self).git_sha
+            body = (
+                _pkt(b"# service=git-upload-pack\n")
+                + b"0000"
+                + _pkt(sha.encode() + b" HEAD\x00report-status\n")
+                + b"0000"
+            )
+            ctype = "application/x-git-upload-pack-advertisement"
+        else:
+            body = type(self).agents_body
+            ctype = "text/plain; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+@contextlib.contextmanager
+def local_mirror(agents_body: str = "", git_sha: str = ""):
+    handler = type(
+        "H", (_MirrorHandler,), {"agents_body": agents_body.encode("utf-8"), "git_sha": git_sha}
+    )
+    srv = http.server.HTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        yield "http://127.0.0.1:%d/" % srv.server_address[1]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+DEAD = "http://127.0.0.1:1"  # 直连必败（连接拒绝），用于验证回退顺序
+
+
+@pytest.mark.parametrize("runner", RUNNERS)
+def test_mirror_fallback_agents_and_git(runner, tmp_path):
+    """启用镜像时：AGENTS.md 与 zhuoh-skills git 两路均在直连失败后回退镜像。"""
+    home = make_home(
+        tmp_path,
+        {".kimi-code/AGENTS.md": section("rule LOCAL")},
+        manifest=json.dumps({"zhuoh-skills": {"sha": "0" * 40, "synced_at": "20260101_000000"}}),
+    )
+    with local_mirror(agents_body=section("rule REMOTE"), git_sha="1" * 40) as mirror_url:
+        p = run_script(runner, home, DEAD, tmp_path, DEAD + "/repo", mirror=mirror_url)
+    assert p.returncode == 0, p.stderr
+    data = json.loads(out_text(p))
+    ctx = data["hookSpecificOutput"]["additionalContext"]
+    assert "AGENTS.md（.kimi-code）" in ctx  # 镜像取到远端内容 → 报差异
+    assert "zhuoh-skills" in ctx  # 镜像 ls-remote 取到 SHA → 与 manifest 不符即报
+    assert marker_path(home).exists()  # 两路均成功 → 算检查成功，写节流标记
+
+
+@pytest.mark.parametrize("runner", RUNNERS)
+def test_mirror_disabled_by_default(runner, tmp_path):
+    """不设 ZHUOH_MIRROR_PREFIX（默认禁用）：直连失败即离线，不回退、不写节流标记。"""
+    home = make_home(tmp_path, {".kimi-code/AGENTS.md": section("rule one")})
+    with local_mirror(agents_body=section("rule REMOTE"), git_sha="1" * 40) as mirror_url:
+        assert mirror_url  # 镜像服务在线但不应被访问
+        p = run_script(runner, home, DEAD, tmp_path, DEAD + "/repo", mirror=None)
+    assert p.returncode == 0, p.stderr
+    assert out_text(p) == ""
+    assert not marker_path(home).exists()
+
+
+@pytest.mark.parametrize("runner", RUNNERS)
+def test_throttle_expires_after_24h(runner, tmp_path):
+    """节流标记超过 24 小时后重新检查，成功后刷新标记。"""
+    remote = write_remote(tmp_path, "rule one")
+    repo, sha = make_skills_repo(tmp_path)
+    home = make_home(
+        tmp_path, {".kimi-code/AGENTS.md": section("rule DIFF")}, manifest=good_manifest(sha)
+    )
+    zdir = home / ".zhuoh"
+    zdir.mkdir(parents=True, exist_ok=True)
+    old = (datetime.now() - timedelta(hours=25)).strftime("%Y%m%d_%H%M%S")
+    marker_path(home).write_text(old, encoding="ascii")
+    p = run_script(runner, home, remote, tmp_path, repo)
+    assert p.returncode == 0, p.stderr
+    assert out_text(p) != ""  # 已过期 → 重新检查并报告
+    assert marker_path(home).read_text(encoding="ascii").strip() != old
+
+
+@pytest.mark.parametrize("runner", RUNNERS)
+def test_version_transition_reported(runner, tmp_path):
+    """标记对内版本注释不一致时，更新提示带 旧版本 → 新版本。"""
+    remote = write_remote(tmp_path, "<!-- global-iron-rules version: 1.1.0 -->\nrule NEW")
+    repo, sha = make_skills_repo(tmp_path)
+    home = make_home(
+        tmp_path,
+        {".kimi-code/AGENTS.md": section("<!-- global-iron-rules version: 1.0.0 -->\nrule OLD")},
+        manifest=good_manifest(sha),
+    )
+    p = run_script(runner, home, remote, tmp_path, repo)
+    assert p.returncode == 0, p.stderr
+    data = json.loads(out_text(p))
+    assert "AGENTS.md（.kimi-code, 1.0.0 → 1.1.0）" in data["hookSpecificOutput"]["additionalContext"]

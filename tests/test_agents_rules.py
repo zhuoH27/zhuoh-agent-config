@@ -61,3 +61,15 @@ def test_update_selfcheck_section_present():
     sec = TEXT[sec_start:]
     for token in ("update-check", "24 小时节流", "manifest", "跳过"):
         assert token in sec
+
+
+def test_version_comment_matches_changelog():
+    """AGENTS.md 版本注释须与 CHANGELOG.md 最新条目一致（发版三件事：版本注释 + CHANGELOG + tag）。"""
+    import re
+
+    m = re.search(r"global-iron-rules version: (\d+\.\d+\.\d+)", TEXT)
+    assert m, "AGENTS.md 缺少 global-iron-rules version 注释"
+    changelog = (Path(__file__).resolve().parent.parent / "CHANGELOG.md").read_text(encoding="utf-8")
+    entries = re.findall(r"^## (\d+\.\d+\.\d+) - ", changelog, re.M)
+    assert entries, "CHANGELOG.md 无可识别的版本条目"
+    assert entries[0] == m.group(1)
