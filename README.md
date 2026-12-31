@@ -16,7 +16,7 @@ agent 配置源：一处维护全局指令、skills 与配套工具的项目地�
 
 ## 使用方法
 
-让 agent 读取本仓库（或直接指向 [`INSTALL.md`](INSTALL.md)），协议会自动：
+让 AGENT 读取本仓库（或直接指向 [`INSTALL.md`](INSTALL.md)），协议会自动：
 
 1. 将 `AGENTS.md` 的 `global-iron-rules` 标记对写入宿主全局指令文件（只替换/追加标记对，保留标记外的宿主自定义内容；Kimi Code / Claude Code / Codex 等）；
 2. 按 `SKILLS.md` 安装 skills；
