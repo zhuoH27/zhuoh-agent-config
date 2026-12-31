@@ -1,6 +1,6 @@
 # 配置安装协议
 
-> 本文件是 zhuoh-agent-config 的安装协议，供 agent 读取执行，**不并入宿主全局指令**。本仓库配置：`AGENTS.md`（全局指令，`global-iron-rules` 标记对即安装内容）、`SKILLS.md`（skills 项目地址目录）、`TOOLS.md`（配套工具项目地址目录）、`scripts/`（更新检查脚本）、本文件（安装协议）。外部仓库无需内容预审：安装者自行查看其实际结构与官方文档后安装。
+> 本文件是 zhuoh-agent-config 的安装协议，供 agent 读取执行，**不并入宿主全局指令**。本仓库配置：`AGENTS.md`（全局指令，`global-iron-rules` 标记对即安装内容）、`SKILLS.md`（skills 项目地址目录）、`TOOLS.md`（配套工具项目地址目录）、`scripts/`（更新检查脚本）、本文件（安装协议）。
 
 当 agent 读到本仓库时，依次自动执行：
 
