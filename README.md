@@ -1,6 +1,6 @@
 # zhuoh-agent-config
 
-agent 配置源：一处维护全局指令、skills 与配套工具的项目地址，供各 agent 宿主读取安装。
+agent 配置源：一处维护全局指令、skills 与配套工具的项目地址，供各 AGENT 宿主读取安装。
 
 ## 文件结构
 
