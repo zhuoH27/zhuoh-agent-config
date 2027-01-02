@@ -41,7 +41,10 @@ def test_key_semantic_boundaries_preserved():
     assert "备份" in r1 and "确认" in r1
     assert "~/.zhuoh-backup/" in r2 and "cp -P" in r2
     assert "换视角自审" in r4
+    assert "第一版初稿" in r4 and "无先前上下文" in r4
+    assert "一轮为限" in r4 and "不得自行降级" in r4
     assert "最多追问一轮" in r5 and "严禁自问自答" in r5
+    assert "专家复审" in r5
     assert "O_APPEND" in r9 and "完整路径" in r9 and "展示" in r9
     assert "第 2、4、5、11、12 条" in r10
     assert "默认不重写" in r12 and "原型" in r12
